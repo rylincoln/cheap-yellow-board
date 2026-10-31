@@ -1,0 +1,100 @@
+#!/bin/sh
+# Regenerates the shop panel's LVGL fonts in apps/shop_panel/main/fonts/:
+# Inter 4.1 (regular and semibold, Inter Display for the large numerals)
+# and the Lucide icons the panel uses, from lucide-static 0.460.0.
+#
+#   sh tools/make_panel_fonts.sh
+#
+# Needs curl, unzip, python3 and pnpm; lv_font_conv runs as
+# `pnpm dlx lv_font_conv@1.5.3`. Running it twice changes nothing.
+set -e
+cd "$(dirname "$0")/.."
+
+SRC=build/fonts
+OUT=apps/shop_panel/main/fonts
+INTER_URL=https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
+LUCIDE_URL=https://registry.npmjs.org/lucide-static/-/lucide-static-0.460.0.tgz
+# Printable ASCII, degree, middle dot, ellipsis, minus, single angle quotes.
+TEXT_RANGE=0x20-0x7E,0xB0,0xB7,0x2026,0x2212,0x2039,0x203A
+# Lucide icon name and the macro panel_fonts.h gives it.
+ICONS="sun:SUN zap:ZAP battery-charging:BATTERY_CHARGING house:HOUSE warehouse:WAREHOUSE
+car:CAR camera:CAMERA music:MUSIC wifi:WIFI lightbulb:LIGHTBULB fan:FAN
+thermometer:THERMOMETER x:X minus:MINUS plus:PLUS sunrise:SUNRISE
+triangle-alert:TRIANGLE_ALERT chevron-left:CHEVRON_LEFT chevron-right:CHEVRON_RIGHT"
+
+mkdir -p "$SRC" "$OUT"
+if [ ! -f "$SRC/inter/extras/ttf/Inter-Regular.ttf" ]; then
+    curl -sSL -o "$SRC/Inter-4.1.zip" "$INTER_URL"
+    unzip -o -q "$SRC/Inter-4.1.zip" -d "$SRC/inter"
+fi
+if [ ! -f "$SRC/lucide/package/font/lucide.ttf" ]; then
+    curl -sSL -o "$SRC/lucide.tgz" "$LUCIDE_URL"
+    mkdir -p "$SRC/lucide"
+    tar -xzf "$SRC/lucide.tgz" -C "$SRC/lucide"
+fi
+TTF=$SRC/inter/extras/ttf
+LUCIDE=$SRC/lucide/package/font
+
+# name, font file, size
+text_font() {
+    pnpm dlx lv_font_conv@1.5.3 --font "$2" -r "$TEXT_RANGE" --size "$3" --bpp 4 \
+        --format lvgl --no-compress --lv-include lvgl.h --lv-font-name "$1" -o "$OUT/$1.c" >/dev/null
+}
+
+text_font inter_12 "$TTF/Inter-Regular.ttf" 12
+text_font inter_14 "$TTF/Inter-Regular.ttf" 14
+text_font inter_semibold_14 "$TTF/Inter-SemiBold.ttf" 14
+text_font inter_semibold_16 "$TTF/Inter-SemiBold.ttf" 16
+text_font inter_semibold_20 "$TTF/Inter-SemiBold.ttf" 20
+text_font inter_semibold_28 "$TTF/InterDisplay-SemiBold.ttf" 28
+text_font inter_semibold_36 "$TTF/InterDisplay-SemiBold.ttf" 36
+
+# The icons' code points, and their #defines, from Lucide's own table.
+ICON_RANGE=$(python3 - "$LUCIDE/info.json" $ICONS <<'EOF'
+import json, sys
+info = json.load(open(sys.argv[1]))
+points = [int(info[pair.split(":")[0]]["encodedCode"].lstrip("\\"), 16) for pair in sys.argv[2:]]
+print(",".join("0x%X" % p for p in sorted(points)))
+EOF
+)
+# Lucide draws each icon in a square that stands on the baseline, so beside
+# text it rides high. Each icon font moves its glyphs down to centre them on
+# the cap height of the text it sits in: icons_12 beside 12 px text,
+# icons_14 beside 14-16 px, icons_20 beside 20 px and up. size:shift
+for pair in 12:-2 14:-2 20:-3; do
+    size=${pair%%:*}
+    pnpm dlx lv_font_conv@1.5.3 --font "$LUCIDE/lucide.ttf" -r "$ICON_RANGE" --size "$size" --bpp 4 \
+        --format lvgl --no-compress --lv-include lvgl.h --lv-font-name "icons_$size" \
+        -o "$OUT/icons_$size.c" >/dev/null
+    python3 - "$OUT/icons_$size.c" "${pair#*:}" <<'PY'
+import re, sys
+path, shift = sys.argv[1], int(sys.argv[2])
+text = open(path).read()
+def move(m):
+    return m.group(1) + str(int(m.group(2)) + shift) + "}"
+# every glyph but the reserved first one
+text = re.sub(r"(\.bitmap_index = (?!0, \.adv_w = 0)[^}]*\.ofs_y = )(-?\d+)\}", move, text)
+open(path, "w").write(text)
+PY
+done
+
+python3 - "$LUCIDE/info.json" $ICONS > "$OUT/panel_fonts.h" <<'EOF'
+import json, sys
+info = json.load(open(sys.argv[1]))
+print("/* Written by tools/make_panel_fonts.sh; run it again rather than editing. */")
+print("#pragma once")
+print()
+print('#include "lvgl.h"')
+print()
+for name in ["inter_12", "inter_14", "inter_semibold_14", "inter_semibold_16", "inter_semibold_20",
+             "inter_semibold_28", "inter_semibold_36", "icons_12", "icons_14", "icons_20"]:
+    print("LV_FONT_DECLARE(%s)" % name)
+print()
+print("/* Lucide icons, as UTF-8, for icons_12, icons_14 and icons_20. */")
+for pair in sys.argv[2:]:
+    lucide, macro = pair.split(":")
+    point = int(info[lucide]["encodedCode"].lstrip("\\"), 16)
+    utf8 = "".join("\\x%02X" % b for b in chr(point).encode("utf-8"))
+    print('#define ICON_%s "%s" /* %s */' % (macro, utf8, lucide))
+EOF
+echo "Fonts written to $OUT"

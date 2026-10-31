@@ -3,31 +3,7 @@
 
 #include "check.h"
 #include "panel_model.h"
-
-/* The template's reply, captured from the user's Home Assistant on
-   2026-10-31 at 17:04, with each entity ID replaced by x.<role>. */
-static const char REPLY[] =
-    "{\"shop_battery\":{\"e\":\"x.shop_battery\",\"s\":\"99.3\",\"age\":9091},"
-    "\"shop_solar\":{\"e\":\"x.shop_solar\",\"s\":\"599\",\"age\":10},"
-    "\"shop_load\":{\"e\":\"x.shop_load\",\"s\":\"599\",\"age\":10},"
-    "\"shop_outlook\":{\"e\":\"x.shop_outlook\",\"s\":\"OK\",\"age\":43,\"dawn\":77},"
-    "\"shed_battery\":{\"e\":\"x.shed_battery\",\"s\":\"100.0\",\"age\":2974},"
-    "\"shed_solar\":{\"e\":\"x.shed_solar\",\"s\":\"196.4\",\"age\":0},"
-    "\"shed_charging\":{\"e\":\"x.shed_charging\",\"s\":\"-26\",\"age\":3},"
-    "\"shed_outlook\":{\"e\":\"x.shed_outlook\",\"s\":\"OK\",\"age\":43,\"dawn\":62},"
-    "\"outside\":{\"e\":\"x.outside\",\"s\":\"55.2\",\"age\":39},"
-    "\"forecast\":{\"e\":\"x.forecast\",\"s\":\"partlycloudy\",\"age\":1957},"
-    "\"car_battery\":{\"e\":\"x.car_battery\",\"s\":\"76\",\"age\":1675},"
-    "\"car_range\":{\"e\":\"x.car_range\",\"s\":\"247\",\"age\":1675},"
-    "\"car_charging\":{\"e\":\"x.car_charging\",\"s\":\"0.0\",\"age\":11},"
-    "\"garage_door\":{\"e\":\"x.garage_door\",\"s\":\"closed\",\"age\":825},"
-    "\"garage_obstruction\":{\"e\":\"x.garage_obstruction\",\"s\":\"off\",\"age\":843},"
-    "\"door_light\":{\"e\":\"x.door_light\",\"s\":\"off\",\"age\":43},"
-    "\"exhaust_fan\":{\"e\":\"x.exhaust_fan\",\"s\":\"off\",\"age\":43},"
-    "\"heat_pump\":{\"e\":\"x.heat_pump\",\"s\":\"off\",\"age\":617,\"t\":77,\"cur\":77,"
-    "\"min\":61,\"max\":90,\"act\":\"off\"},"
-    "\"shop_inside\":{\"e\":\"x.shop_inside\",\"s\":\"68.5\",\"age\":39,\"hum\":\"41 %\"},"
-    "\"now\":\"2026-10-31T17:04:43.556265-06:00\",\"sun\":\"above_horizon\"}";
+#include "panel_reply.h"
 
 static bool near(double a, double b)
 {
@@ -66,7 +42,7 @@ static int role_index(const char *name)
 static void test_model_full(void)
 {
     panel_state_t s;
-    CHECK(parse(REPLY, &s));
+    CHECK(parse(PANEL_REPLY, &s));
     CHECK(s.shop_battery.known && near(s.shop_battery.value, 99.3));
     CHECK(s.shop_battery.age_s == 9091);
     CHECK(s.shop_solar.known && near(s.shop_solar.value, 599));
@@ -128,9 +104,9 @@ static void test_model_odd_values(void)
 
 static void test_model_missing_roles(void)
 {
-    char without_light[sizeof(REPLY)];
-    char without_both[sizeof(REPLY)];
-    remove_member(REPLY, "door_light", without_light, sizeof(without_light));
+    char without_light[sizeof(PANEL_REPLY)];
+    char without_both[sizeof(PANEL_REPLY)];
+    remove_member(PANEL_REPLY, "door_light", without_light, sizeof(without_light));
     remove_member(without_light, "outside", without_both, sizeof(without_both));
     panel_state_t s;
     CHECK(parse(without_both, &s));
@@ -146,7 +122,7 @@ static void test_model_bad_json(void)
     panel_state_t s;
     memset(&s, 0x5A, sizeof(s));
     panel_state_t before = s;
-    CHECK(!panel_model_parse(REPLY, 500, &s));
+    CHECK(!panel_model_parse(PANEL_REPLY, 500, &s));
     CHECK(memcmp(&s, &before, sizeof(s)) == 0);
     CHECK(!parse("[1,2]", &s));
     CHECK(!parse("", &s));

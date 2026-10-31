@@ -34,3 +34,20 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # A push from the Mac sends about 450 bytes of request headers; phone setup's
 # browsers more. 2048 matches the launcher.
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
+
+# LVGL draws the panel. 16-bit colour to match the panel; the C library's
+# malloc, so LVGL's objects and images can live in PSRAM; one LVGL task, so
+# no OS layer. Grow-on-press is off: cards lighten instead.
+CONFIG_LV_COLOR_DEPTH_16=y
+CONFIG_LV_USE_CLIB_MALLOC=y
+CONFIG_LV_USE_CLIB_STRING=y
+CONFIG_LV_USE_CLIB_SPRINTF=y
+CONFIG_LV_DEF_REFR_PERIOD=20
+CONFIG_LV_USE_LOG=y
+CONFIG_LV_LOG_LEVEL_WARN=y
+CONFIG_LV_LOG_PRINTF=y
+CONFIG_LV_USE_TJPGD=y
+CONFIG_LV_USE_QRCODE=y
+CONFIG_LV_USE_SNAPSHOT=y
+CONFIG_LV_THEME_DEFAULT_DARK=y
+# CONFIG_LV_THEME_DEFAULT_GROW is not set
