@@ -1,0 +1,36 @@
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+
+# Lets a pushed or downloaded build roll back to the previous one if it never marks itself good.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# 8 MB of octal PSRAM in the chip's package. Code and read-only data run
+# from it too, so flash writes (updates) don't stall the panel's refresh.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+
+# Espressif's RGB panel guidance: a large data cache with 64-byte lines,
+# and an interrupt that keeps running while flash is busy. Restarting the
+# pixel DMA every frame (LCD_RGB_RESTART_IN_VSYNC) stays off: the driver
+# restarts it by itself when it sees a frame come up short.
+CONFIG_ESP32S3_DATA_CACHE_64KB=y
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
+CONFIG_LCD_RGB_ISR_IRAM_SAFE=y
+
+# TLS to GitHub allocates from PSRAM, leaving internal RAM for DMA.
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+
+# A push from the Mac sends about 450 bytes of request headers; phone setup's
+# browsers more. 2048 matches the launcher.
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048

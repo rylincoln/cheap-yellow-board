@@ -10,8 +10,11 @@
 
      ESP32-2432S028R  2.8"  ILI9341  320x240  text 17x10 at 3x
      ESP32-3248S035R  3.5"  ST7796   480x320  text 20x10 at 4x
+     ESP32-4827S043C  4.3"  RGB      480x272  text 26x10 at 3x (ESP32-S3 builds)
 
    A panel that does not answer with a known ID is treated as the 2.8" board.
+   The 4.3" board has an ESP32-S3, so an ESP32-S3 build drives it alone and
+   an ESP32 build never meets it. Its text rows are centred: 240 of 272 rows.
    The size macros below are therefore runtime values. Use the _MAX_ ones to
    size static buffers. */
 
@@ -35,13 +38,14 @@ const char *cyd_board_name(void);
 #define CYD_LCD_MAX_HEIGHT 320
 
 /* 5x7 glyphs in 6x8 cells, scaled per board so every board has exactly
-   CYD_TEXT_ROWS rows: 17 columns at 3x on 320x240, 20 columns at 4x on 480x320. */
+   CYD_TEXT_ROWS rows: 17 columns at 3x on 320x240, 20 columns at 4x on 480x320,
+   26 columns at 3x on 480x272. */
 #define CYD_FONT_SCALE (cyd_font_scale())
 #define CYD_FONT_MAX_SCALE 4
 #define CYD_FONT_WIDTH (6 * CYD_FONT_SCALE)
 #define CYD_FONT_HEIGHT (8 * CYD_FONT_SCALE)
 #define CYD_TEXT_COLUMNS (CYD_LCD_WIDTH / CYD_FONT_WIDTH)
-#define CYD_TEXT_MAX_COLUMNS 20
+#define CYD_TEXT_MAX_COLUMNS 26
 #define CYD_TEXT_ROWS 10
 
 #define CYD_COLOR_BLACK 0x0000
@@ -92,6 +96,10 @@ esp_err_t cyd_display_init(void);
 
 /* Sets the backlight, clamped to CYD_BRIGHTNESS_MIN..MAX; does not save it. */
 esp_err_t cyd_set_brightness(int percent);
+/* Sets the backlight to percent, 0-100, below the slider's floor if need be,
+   for night dimming. cyd_get_brightness still reports the slider's level;
+   cyd_set_brightness restores it. Not saved. */
+esp_err_t cyd_set_backlight_level(int percent);
 int cyd_get_brightness(void);
 
 esp_err_t cyd_fill_rect(int x, int y, int width, int height, uint16_t color);
