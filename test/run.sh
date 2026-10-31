@@ -38,6 +38,13 @@ build/host-tests/update_rules
 cc -std=c11 -Wall -Wextra -Werror -Icomponents/cyd_display test/test_cyd_font.c components/cyd_display/cyd_font.c -o build/host-tests/cyd_font
 build/host-tests/cyd_font
 
+P=apps/shop_panel/main/model
+cc -std=c11 -Wall -Wextra -Werror -I$P -Icomponents/json_scan/include test/test_panel_model.c $P/panel_model.c components/json_scan/json_scan.c -lm -o build/host-tests/panel_model
+build/host-tests/panel_model
+cc -std=c11 -Wall -Wextra -Werror -I$P -Icomponents/json_scan/include test/test_panel_format.c $P/panel_format.c -lm -o build/host-tests/panel_format
+build/host-tests/panel_format
+cc -std=c11 -Wall -Wextra -Werror -I$P test/test_panel_logic.c $P/panel_logic.c -o build/host-tests/panel_logic
+build/host-tests/panel_logic
 python3 tools/test_cyd_push.py
 
 echo "host tests passed"
