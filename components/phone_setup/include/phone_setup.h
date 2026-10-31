@@ -7,6 +7,7 @@
 #include <stdbool.h>
 
 #include "esp_err.h"
+#include "esp_http_server.h"
 #include "esp_wifi.h"
 
 /* The home dashboard's five sensors, then the weather dashboard's seven. */
@@ -40,11 +41,16 @@ typedef struct {
     /* Offers the home and weather dashboards' sensor fields. When false the
        page leaves them out and a save passes ha_sensors empty. */
     bool ha_sensor_fields;
+    /* A server on port 80 to add the page to, such as an app's push server,
+       so the page also answers on the board's own network; phone_setup_stop
+       takes the page off it again. NULL starts phone setup's own server. */
+    httpd_handle_t server;
     phone_setup_save_fn save;
 } phone_setup_config_t;
 
 /* Starts the access point, a DNS server that answers every name with the
-   board's address, and the page. Wi-Fi must be started in station mode. */
+   board's address, and the page. Wi-Fi must be started in station mode, and
+   may already be joined to a network. */
 esp_err_t phone_setup_start(const phone_setup_config_t *config);
 
 /* Stops all three and returns to station mode. */

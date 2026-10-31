@@ -46,6 +46,11 @@ esp_err_t install_begin(install_t *install, const image_desc_t *desc, size_t len
     install->desc = *desc;
     install->source = source;
     install->length = length;
+    /* Before anything is looked up or erased: an image built for another
+       chip would never start here. */
+    if (desc->chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
     install->launcher = strcmp(desc->project, LAUNCHER_PROJECT) == 0;
     install->partition = install->launcher
                              ? esp_partition_find_first(ESP_PARTITION_TYPE_APP,
