@@ -1908,6 +1908,7 @@ static bool phone_setup_screen(const network_list_t *list)
         .saved = &saved,
         .ha_token_saved = saved.ha_token[0] != '\0',
         .update_key_saved = update_key_saved,
+        .ha_sensor_fields = true,
         .save = save_phone_settings,
     };
     esp_err_t result = phone_setup_start(&config);

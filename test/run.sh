@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 mkdir -p build/host-tests
 
-cc -std=c11 -Wall -Wextra -Werror -Ilauncher/main test/test_form_check.c launcher/main/form_check.c -o build/host-tests/form_check
+cc -std=c11 -Wall -Wextra -Werror -Icomponents/phone_setup/include test/test_form_check.c components/phone_setup/form_check.c -o build/host-tests/form_check
 build/host-tests/form_check
 
 cc -std=c11 -Wall -Wextra -Werror -Icomponents/ha_glance/include test/test_readings.c components/ha_glance/readings.c -lm -o build/host-tests/readings

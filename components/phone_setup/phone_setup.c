@@ -55,6 +55,7 @@ static int network_count;
 static phone_settings_t saved_settings; /* password and token left empty */
 static bool token_saved;
 static bool update_key_saved;
+static bool ha_sensor_fields;
 
 /* ---- DNS: every name is the board, so phones find the page ---- */
 
@@ -267,7 +268,7 @@ static void send_form(httpd_req_t *request, const char *error,
         "Shop battery % (optional)", "Outside temperature", "High, past 24 hours",
         "Low, past 24 hours", "Rain today", "Rain this week", "Shed battery %",
         "Shed battery % at dawn"};
-    for (int i = 0; i < PHONE_HA_SENSOR_COUNT; ++i) {
+    for (int i = 0; ha_sensor_fields && i < PHONE_HA_SENSOR_COUNT; ++i) {
         if (i == 0 || i == 5) {
             httpd_resp_sendstr_chunk(request, i == 0 ? "<h3>Home dashboard</h3>"
                                                      : "<h3>Weather dashboard</h3>");
@@ -379,7 +380,8 @@ static esp_err_t save_post(httpd_req_t *request)
         form_field(form, "update_key", submitted.update_key, sizeof(submitted.update_key)) &&
         form_update_key_normalize(submitted.update_key);
     bool sensors_ok = true;
-    for (int i = 0; i < PHONE_HA_SENSOR_COUNT; ++i) {
+    memset(submitted.ha_sensors, 0, sizeof(submitted.ha_sensors));
+    for (int i = 0; ha_sensor_fields && i < PHONE_HA_SENSOR_COUNT; ++i) {
         sensors_ok = form_field(form, PHONE_HA_SENSOR_KEYS[i], submitted.ha_sensors[i],
                                 sizeof(submitted.ha_sensors[i])) &&
                      form_entity_id_valid(submitted.ha_sensors[i]) && sensors_ok;
@@ -479,6 +481,7 @@ static void copy_config(const phone_setup_config_t *config)
     memset(saved_settings.update_key, 0, sizeof(saved_settings.update_key));
     token_saved = config->ha_token_saved;
     update_key_saved = config->update_key_saved;
+    ha_sensor_fields = config->ha_sensor_fields;
     save_settings = config->save;
     saved = false;
 }

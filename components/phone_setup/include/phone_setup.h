@@ -37,6 +37,9 @@ typedef struct {
     const phone_settings_t *saved;
     bool ha_token_saved;           /* says "blank keeps the saved token" */
     bool update_key_saved;         /* says "blank keeps the saved key" */
+    /* Offers the home and weather dashboards' sensor fields. When false the
+       page leaves them out and a save passes ha_sensors empty. */
+    bool ha_sensor_fields;
     phone_setup_save_fn save;
 } phone_setup_config_t;
 
