@@ -55,7 +55,7 @@ One screen, 480x272, dark, in the style of the user's HA dashboard. The mockup i
 
 ## Night
 
-When HA's `sun.sun` is below the horizon, the backlight drops to 10% *(designer's call)*. A touch while dimmed only wakes the screen to full brightness for 60 s; it never also presses what is under the finger. A touch any time also resets the 60 s.
+The screen is always on, at the brightness setting, day and night **(user, 2026-10-31: "it should always be on")**. There is no night dimming, so every touch acts.
 
 ## Freshness and failures
 
@@ -137,7 +137,7 @@ The board takes its first push key over the LAN, as the user chose for the 3.5" 
 - **`components/cyd_display` gains this board** *(designer's call)*. On an ESP32-S3 build it drives the RGB panel, the backlight and the GT911, and implements the same public API (fill, bitmap, pattern, text rows, touch, brightness), so shared screens such as the UPDATING screen work unchanged. It also hands the LVGL app the panel and touch handles. Text on this panel is 26 columns at 3x, 10 rows, centred vertically; `CYD_TEXT_MAX_COLUMNS` becomes 26. ESP32 builds behave exactly as before.
 - **Picture stability.** The image must not shift, tear or flicker during Wi-Fi traffic or while an update writes flash. RGB panels on the S3 are known to do all three when PSRAM bandwidth runs short. Use bounce buffers and run code and read-only data from PSRAM, as Espressif's RGB panel guide recommends.
 - **Fonts and icons** are generated into C with `lv_font_conv` (run with `pnpm dlx`), from Inter and an open-licensed icon set, keeping only the glyphs used. The pinned command is recorded beside the output, as `tools/make_bigfont.py` does for the bigfont.
-- **Pure modules with host tests**, in the repo's style (plain C, `test/run.sh`): parsing the template reply and the gallery reply, the number formats, the garage arm-and-confirm timing, the set-point debounce, and the dimming and wake rules.
+- **Pure modules with host tests**, in the repo's style (plain C, `test/run.sh`): parsing the template reply and the gallery reply, the number formats, the garage arm-and-confirm timing, and the set-point debounce.
 
 ## Protecting the other two boards
 
@@ -159,7 +159,7 @@ The parents' 3.5" board (`cyd-f9fc`) and the user's (`cyd-e5d0`) install new lau
 
 ## Anti-goals (a failure even if it works)
 
-- The garage door opens from a brush, a dimmed-screen wake tap or a stale tap.
+- The garage door opens from a brush or a stale tap.
 - A control shows a state HA doesn't report.
 - The UI freezes while the network is slow.
 - The picture shifts or tears.

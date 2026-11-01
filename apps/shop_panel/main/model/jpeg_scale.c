@@ -9,9 +9,11 @@ int jpeg_scaled(int size, int shift)
 
 int jpeg_scale_shift(int width, int height, int min_w, int min_h)
 {
+    /* Up to a sixteenth short is fine: the resample stretches it that far. */
+    int need_w = min_w - min_w / 16, need_h = min_h - min_h / 16;
     int shift = 0;
-    while (shift < 3 && jpeg_scaled(width, shift + 1) >= min_w &&
-           jpeg_scaled(height, shift + 1) >= min_h) {
+    while (shift < 3 && jpeg_scaled(width, shift + 1) >= need_w &&
+           jpeg_scaled(height, shift + 1) >= need_h) {
         ++shift;
     }
     return shift;

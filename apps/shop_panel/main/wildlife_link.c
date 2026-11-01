@@ -21,7 +21,8 @@
 #define WAIT_FOR_WIFI_MS 1000
 #define LIST_LIMIT (64 * 1024)
 #define THUMB_LIMIT (256 * 1024)
-#define PHOTO_LIMIT (1536 * 1024)
+/* The camera's 4K frames run to about 3 MB. */
+#define PHOTO_LIMIT (4 * 1024 * 1024)
 #define TIMEOUT_MS 15000
 #define TASK_STACK (8 * 1024)
 #define TASK_PRIORITY 3
@@ -199,7 +200,7 @@ static void poll_gallery(void)
             snprintf(tile_url, sizeof(tile_url), "%s", url);
             pair_given(&tile, image);
             lvgl_port_lock();
-            ui_set_photo(0, false, image);
+            ui_set_photo(0, UI_PHOTO_TILE, image);
             lvgl_port_unlock();
         }
     }
@@ -216,26 +217,24 @@ static void view(int index)
         return;
     }
     wildlife_sighting_t s = sightings[index];
-    /* The home tile's thumbnail is the newest's: the viewer has it already. */
-    if (index != 0) {
-        const lv_image_dsc_t *image =
-            fetch_photo(s.thumb_url, THUMB_LIMIT, &viewer, SCREEN_W, SCREEN_H);
-        if (image != NULL && !superseded(index)) {
-            pair_given(&viewer, image);
-            lvgl_port_lock();
-            ui_set_photo(index, false, image);
-            lvgl_port_unlock();
-        }
+    /* The thumbnail at screen size first, in a quarter second, while the
+       photo takes seconds; the tile's thumbnail would be stretched 3x. */
+    const lv_image_dsc_t *image =
+        fetch_photo(s.thumb_url, THUMB_LIMIT, &viewer, SCREEN_W, SCREEN_H);
+    if (image != NULL && !superseded(index)) {
+        pair_given(&viewer, image);
+        lvgl_port_lock();
+        ui_set_photo(index, UI_PHOTO_STAND_IN, image);
+        lvgl_port_unlock();
     }
     if (superseded(index) || s.image_url[0] == '\0') {
         return;
     }
-    const lv_image_dsc_t *image =
-        fetch_photo(s.image_url, PHOTO_LIMIT, &viewer, SCREEN_W, SCREEN_H);
+    image = fetch_photo(s.image_url, PHOTO_LIMIT, &viewer, SCREEN_W, SCREEN_H);
     if (image != NULL && !superseded(index)) {
         pair_given(&viewer, image);
         lvgl_port_lock();
-        ui_set_photo(index, true, image);
+        ui_set_photo(index, UI_PHOTO_FULL, image);
         lvgl_port_unlock();
     }
 }
@@ -253,7 +252,7 @@ static void view_birds(void)
         snprintf(bird_url, sizeof(bird_url), "%s", url);
         pair_given(&bird, image);
         lvgl_port_lock();
-        ui_set_photo(-1, false, image);
+        ui_set_photo(-1, UI_PHOTO_FULL, image);
         lvgl_port_unlock();
     }
 }

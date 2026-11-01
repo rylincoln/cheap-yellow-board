@@ -5,8 +5,8 @@
 
 #include <stdint.h>
 
-/* The largest shift whose output still covers min_w x min_h; 0 for a photo
-   smaller than that. */
+/* The largest shift whose output covers min_w x min_h, or falls short by no
+   more than a sixteenth each way; 0 for a photo smaller than that. */
 int jpeg_scale_shift(int width, int height, int min_w, int min_h);
 /* A side of size after the decoder's shift: rounded down, as tjpgd does. */
 int jpeg_scaled(int size, int shift);

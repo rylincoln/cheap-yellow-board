@@ -20,7 +20,7 @@ typedef enum {
     UI_BRIGHTNESS,    /* value percent, from the settings slider: save it */
     UI_VIEW_SIGHTING, /* value the sighting's index: fetch its photos */
     UI_VIEW_BIRDS,    /* fetch the newest bird's species photo */
-    UI_BACKLIGHT,     /* value percent: set the backlight now (night dimming) */
+    UI_BACKLIGHT,     /* value percent: set the backlight now (the slider as it moves) */
     UI_CLOSE_SETUP,   /* the setup screen's Cancel: stop phone setup */
 } ui_action_kind_t;
 
@@ -39,7 +39,7 @@ typedef struct {
 } ui_link_t;
 
 /* Builds every screen and shows the connecting screen. brightness is the
-   saved daytime backlight, in percent. */
+   saved backlight, in percent. */
 void ui_init(ui_action_fn on_action, int brightness);
 
 /* The home screen, refreshed in place; loads it if another screen shows. */
@@ -55,14 +55,21 @@ void ui_show_setup(const char *network_name, const char *address, bool cancel);
 
 void ui_set_sightings(const wildlife_sighting_t *s, int count, const wildlife_bird_t *birds,
                       int bird_count, bool camera_ok);
-/* A decoded photo. Sighting 0's thumbnail (full false) is the home tile's,
-   and the viewer shows it too; it stays in use until the next one arrives
-   and for UI_ANIM_MS after, while it fades out, so decode thumbnails into
-   two buffers in turn. A full image, or another sighting's thumbnail, is
-   the viewer's: it stays in use until the next one for the viewer arrives.
-   With sighting_index -1 it is the newest bird's species photo, in use
-   until the next. */
-void ui_set_photo(int sighting_index, bool full, const lv_image_dsc_t *image);
+/* What a photo is for, in the order the viewer prefers them. */
+typedef enum {
+    UI_PHOTO_TILE,     /* sighting 0's thumbnail at the home tile's size */
+    UI_PHOTO_STAND_IN, /* a sighting's thumbnail at screen size, while its photo loads */
+    UI_PHOTO_FULL,     /* a sighting's photo at screen size */
+} ui_photo_t;
+
+/* A decoded photo. The tile's thumbnail (sighting 0 only) shows in the home
+   tile, and in the viewer until something better comes; it stays in use
+   until the next one arrives and for UI_ANIM_MS after, while it fades out,
+   so decode thumbnails into two buffers in turn. A stand-in or full photo
+   is the viewer's: it stays in use until the next one for the viewer
+   arrives. With sighting_index -1 it is the newest bird's species photo, in
+   use until the next, whatever kind says. */
+void ui_set_photo(int sighting_index, ui_photo_t kind, const lv_image_dsc_t *image);
 
 /* Every 50 ms or so: arming bars, switch time-outs, the set point's send,
    sheet and viewer idle timers, night dimming, the clock. */

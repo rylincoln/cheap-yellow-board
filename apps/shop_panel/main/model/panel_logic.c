@@ -86,21 +86,6 @@ bool setpoint_due(setpoint_t *s, int64_t now, int *send)
     return true;
 }
 
-bool dimmer_touch(dimmer_t *d, bool sun_up, int64_t now)
-{
-    if (sun_up) {
-        return false;
-    }
-    bool awake = now < d->awake_until;
-    d->awake_until = now + DIMMER_WAKE_MS;
-    return !awake;
-}
-
-int dimmer_level(const dimmer_t *d, bool sun_up, int day_percent, int64_t now)
-{
-    return sun_up || now < d->awake_until ? day_percent : DIMMER_NIGHT_PERCENT;
-}
-
 void link_health_result(link_health_t *l, bool ok, int64_t now)
 {
     if (ok) {

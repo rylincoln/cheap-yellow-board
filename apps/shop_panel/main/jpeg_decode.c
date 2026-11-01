@@ -4,11 +4,17 @@
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "jpeg_scale.h"
 #include "rom/tjpgd.h"
 
 /* The ROM decoder's work area for its tables and one MCU. */
 #define WORK_SIZE 3100
+/* A long decode lets the idle task run this often, so the watchdog stays
+   fed: a 4K photo takes over a second. */
+#define YIELD_US 20000
 
 static const char *TAG = "jpeg_decode";
 
@@ -16,12 +22,18 @@ typedef struct {
     const uint8_t *jpeg;
     size_t length, offset;
     uint16_t *pixels; /* the decoder's output, width x height */
+    int64_t last_yield;
     int width, height;
 } decode_t;
 
 static UINT input(JDEC *decoder, BYTE *buffer, UINT wanted)
 {
     decode_t *d = decoder->device;
+    int64_t now = esp_timer_get_time();
+    if (now - d->last_yield > YIELD_US) {
+        vTaskDelay(1);
+        d->last_yield = esp_timer_get_time();
+    }
     size_t left = d->length - d->offset;
     size_t count = wanted < left ? wanted : left;
     if (buffer != NULL) {
@@ -61,7 +73,7 @@ esp_err_t jpeg_decode_rgb565(const uint8_t *jpeg, size_t length, int max_w, int 
     if (work == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    decode_t d = {.jpeg = jpeg, .length = length};
+    decode_t d = {.jpeg = jpeg, .length = length, .last_yield = esp_timer_get_time()};
     JDEC decoder;
     JRESULT result = jd_prepare(&decoder, input, work, WORK_SIZE, &d);
     if (result != JDR_OK || decoder.width == 0 || decoder.height == 0) {

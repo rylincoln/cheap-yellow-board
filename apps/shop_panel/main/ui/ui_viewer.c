@@ -14,7 +14,7 @@ static struct {
     char thumb_url[128]; /* which sighting shows, through list changes */
     const lv_image_dsc_t *shown; /* what the image shows */
     const lv_image_dsc_t *own;   /* the viewer's last image of its own */
-    bool full;
+    ui_photo_t kind; /* what the image shows */
 
     lv_obj_t *birds, *bird_photo, *bird_placeholder, *bird_name, *bird_detail;
     lv_obj_t *rows[BIRD_ROWS], *row_names[BIRD_ROWS], *row_times[BIRD_ROWS];
@@ -43,10 +43,10 @@ static void close_button(lv_obj_t *screen)
     lv_obj_center(ui_label(circle, &ui_font_14, UI_TEXT, ICON_X));
 }
 
-static void show(const lv_image_dsc_t *image, bool full)
+static void show(const lv_image_dsc_t *image, ui_photo_t kind)
 {
     v.shown = image;
-    v.full = full && image != NULL;
+    v.kind = kind;
     ui_image_cover(v.image, image, UI_W, UI_H);
     if (image == NULL) {
         lv_obj_add_flag(v.image, LV_OBJ_FLAG_HIDDEN);
@@ -89,7 +89,7 @@ static void go(int index)
 {
     v.index = index;
     snprintf(v.thumb_url, sizeof(v.thumb_url), "%s", ui.sightings[index].thumb_url);
-    show(index == 0 ? ui.home_thumb : NULL, false);
+    show(index == 0 ? ui.home_thumb : NULL, UI_PHOTO_TILE);
     refresh_caption();
     ui_emit(UI_VIEW_SIGHTING, index);
 }
@@ -164,31 +164,32 @@ void ui_viewer_open(int index)
     ui_load(UI_SCREEN_VIEWER, v.screen);
 }
 
-void ui_viewer_photo(int index, bool full, const lv_image_dsc_t *image)
+void ui_viewer_photo(int index, ui_photo_t kind, const lv_image_dsc_t *image)
 {
     if (index < 0) {
         return;
     }
-    bool own = index != 0 || full;
+    bool own = kind != UI_PHOTO_TILE;
     if (own) {
         /* This call ends the last one's life. */
         if (v.own != NULL && v.shown == v.own) {
-            show(NULL, false);
+            show(NULL, UI_PHOTO_TILE);
         }
         v.own = image;
     }
     if (ui.screen != UI_SCREEN_VIEWER || index != v.index) {
         return;
     }
-    if (full || !v.full) {
-        show(image, full);
+    /* Never back from the photo to a thumbnail. */
+    if (kind >= v.kind || v.shown == NULL) {
+        show(image, kind);
     }
 }
 
 void ui_viewer_forget(const lv_image_dsc_t *image)
 {
     if (image != NULL && v.shown == image) {
-        show(NULL, false);
+        show(NULL, UI_PHOTO_TILE);
     }
 }
 

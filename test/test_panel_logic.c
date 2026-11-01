@@ -126,22 +126,6 @@ static void test_setpoint_clamp(void)
     CHECK(s.value == 61);
 }
 
-static void test_dimmer(void)
-{
-    dimmer_t d = {0};
-    CHECK(dimmer_level(&d, false, 100, 0) == 10);
-    CHECK(dimmer_touch(&d, false, 0));
-    CHECK(dimmer_level(&d, false, 100, 59999) == 100);
-    CHECK(dimmer_level(&d, false, 100, 60000) == 10);
-    CHECK(dimmer_touch(&d, false, 60000));
-    CHECK(!dimmer_touch(&d, false, 100000)); /* awake: acts, and extends */
-    CHECK(dimmer_level(&d, false, 80, 159999) == 80);
-    CHECK(dimmer_level(&d, false, 80, 160000) == 10);
-    dimmer_t day = {0};
-    CHECK(!dimmer_touch(&day, true, 0));
-    CHECK(dimmer_level(&day, true, 60, 0) == 60);
-}
-
 static void test_link_offline_disarms(void)
 {
     link_health_t l = {0};
@@ -178,7 +162,6 @@ int main(void)
     test_setpoint_burst();
     test_setpoint_hold_after_send();
     test_setpoint_clamp();
-    test_dimmer();
     test_link_offline_disarms();
     test_stale();
     CHECK_DONE();

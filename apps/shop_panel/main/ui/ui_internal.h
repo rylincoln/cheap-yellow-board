@@ -32,20 +32,18 @@ typedef struct {
 
 typedef struct {
     ui_action_fn on_action;
-    int brightness; /* the daytime backlight, percent */
+    int brightness; /* the backlight, percent */
     int backlight;  /* the level last asked for; -1 to ask again */
     panel_state_t state;
     bool have_state;
     ui_link_t link;
     int64_t now_ms;
-    int64_t seen_activity_ms;
 
     garage_arm_t garage;
     int garage_command; /* 1 open, 0 close: chosen when it armed */
     toggle_t door_light, exhaust_fan;
     setpoint_t setpoint;
     ui_mode_pending_t mode;
-    dimmer_t dimmer;
 
     wildlife_sighting_t sightings[WILDLIFE_MAX_SIGHTINGS];
     int sighting_count;
@@ -96,7 +94,7 @@ void ui_heatpump_refresh(void);
 
 void ui_viewer_create(void);
 void ui_viewer_open(int index);
-void ui_viewer_photo(int index, bool full, const lv_image_dsc_t *image);
+void ui_viewer_photo(int index, ui_photo_t kind, const lv_image_dsc_t *image);
 /* image is going away: stop showing it. */
 void ui_viewer_forget(const lv_image_dsc_t *image);
 void ui_viewer_sightings_changed(void);

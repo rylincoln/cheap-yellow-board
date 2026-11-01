@@ -3,15 +3,21 @@
 #include "check.h"
 #include "jpeg_scale.h"
 
-/* The decoder shrinks by 1, 2, 4 or 8; the largest shrink that still
-   covers the place the photo goes keeps the most detail per byte. */
+/* The decoder shrinks by 1, 2, 4 or 8. The largest shrink that covers the
+   place the photo goes, or falls short by no more than a sixteenth, which
+   the resample makes up: a 4K camera frame at 1/8 is 480x270 for a 480x272
+   screen, and 1/8 skips the decoder's inverse transform, so it is several
+   times faster than 1/4. */
 static void test_scale_covers_target(void)
 {
-    CHECK(jpeg_scale_shift(1920, 1080, 480, 272) == 1); /* 960x540; 480x270 is short */
-    CHECK(jpeg_scale_shift(1280, 720, 480, 272) == 1);
+    CHECK(jpeg_scale_shift(3840, 2160, 480, 272) == 3); /* 480x270 */
+    CHECK(jpeg_scale_shift(1920, 1080, 480, 272) == 2); /* 480x270 */
+    CHECK(jpeg_scale_shift(1280, 720, 480, 272) == 1);  /* 640x360; 320x180 is far short */
+    CHECK(jpeg_scale_shift(2560, 1440, 480, 272) == 2); /* 640x360 */
     CHECK(jpeg_scale_shift(320, 180, 132, 82) == 1);    /* 160x90 */
     CHECK(jpeg_scale_shift(4000, 3000, 132, 82) == 3);  /* 500x375 */
     CHECK(jpeg_scale_shift(1088, 544, 272, 136) == 2);  /* exactly covers */
+    CHECK(jpeg_scale_shift(2000, 1000, 272, 136) == 2); /* 1/8 is 250x125: too short */
 }
 
 static void test_scale_small_photo(void)

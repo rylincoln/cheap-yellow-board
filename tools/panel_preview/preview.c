@@ -150,7 +150,7 @@ static void show_home(const ui_link_t *link)
 {
     ui_show_panel(&state, link, now_ms);
     ui_set_sightings(sightings, 3, birds, 4, link->camera_ok);
-    ui_set_photo(0, false, &thumb.dsc);
+    ui_set_photo(0, UI_PHOTO_TILE, &thumb.dsc);
     run(800);
 }
 
@@ -236,12 +236,12 @@ int main(int argc, char **argv)
         show_home(&link_ok);
         tap(220, 175);
         run(100);
-        ui_set_photo(0, true, &full.dsc);
+        ui_set_photo(0, UI_PHOTO_FULL, &full.dsc);
         run(400);
     } else if (strcmp(scene, "birds") == 0) {
         show_home(&link_ok);
         tap(220, 235);
-        ui_set_photo(-1, false, &bird.dsc);
+        ui_set_photo(-1, UI_PHOTO_FULL, &bird.dsc);
         run(400);
     } else if (strcmp(scene, "settings") == 0) {
         show_home(&link_ok);

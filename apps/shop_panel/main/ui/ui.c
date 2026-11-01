@@ -129,40 +129,14 @@ void ui_capitalised(const char *text, char *out, size_t size)
     }
 }
 
-/* ---- Night ---- */
+/* ---- The backlight ---- */
 
-/* While dimmed the top layer takes the touch, so it only wakes the screen. */
-static void wake_event(lv_event_t *event)
+/* Always on, at the brightness setting; the slider moves it as it slides. */
+static void update_backlight(void)
 {
-    (void)event;
-    bool sun_up = !ui.have_state || ui.state.sun_up;
-    dimmer_touch(&ui.dimmer, sun_up, ui.now_ms);
-}
-
-static void update_dimming(int64_t now_ms)
-{
-    bool sun_up = !ui.have_state || ui.state.sun_up;
-    /* A touch any time keeps the screen awake for another minute. */
-    int64_t activity = now_ms - (int64_t)lv_display_get_inactive_time(NULL);
-    if (activity > ui.seen_activity_ms) {
-        ui.seen_activity_ms = activity;
-        if (!lv_obj_has_flag(lv_layer_top(), LV_OBJ_FLAG_CLICKABLE)) {
-            dimmer_touch(&ui.dimmer, sun_up, activity);
-        }
-    }
-    int level = dimmer_level(&ui.dimmer, sun_up, ui.brightness, now_ms);
-    if (level != ui.backlight) {
-        ui.backlight = level;
-        ui_emit(UI_BACKLIGHT, level);
-    }
-    bool dimmed = level < ui.brightness;
-    lv_indev_t *pointer = lv_indev_get_next(NULL);
-    bool touching = pointer != NULL && lv_indev_get_state(pointer) == LV_INDEV_STATE_PRESSED;
-    if (dimmed && !lv_obj_has_flag(lv_layer_top(), LV_OBJ_FLAG_CLICKABLE)) {
-        lv_obj_add_flag(lv_layer_top(), LV_OBJ_FLAG_CLICKABLE);
-    } else if (!dimmed && !touching && lv_obj_has_flag(lv_layer_top(), LV_OBJ_FLAG_CLICKABLE)) {
-        /* Once the waking finger lifts, touches reach the screen again. */
-        lv_obj_remove_flag(lv_layer_top(), LV_OBJ_FLAG_CLICKABLE);
+    if (ui.backlight != ui.brightness) {
+        ui.backlight = ui.brightness;
+        ui_emit(UI_BACKLIGHT, ui.brightness);
     }
 }
 
@@ -177,7 +151,6 @@ void ui_init(ui_action_fn on_action, int brightness)
     ui.camera_ok = true;
     ui.mode.wanted = HVAC_UNKNOWN;
     ui_theme_init();
-    lv_obj_add_event_cb(lv_layer_top(), wake_event, LV_EVENT_PRESSED, NULL);
     ui_home_create();
     ui_heatpump_create();
     ui_viewer_create();
@@ -257,7 +230,7 @@ void ui_set_sightings(const wildlife_sighting_t *s, int count, const wildlife_bi
     }
 }
 
-void ui_set_photo(int sighting_index, bool full, const lv_image_dsc_t *image)
+void ui_set_photo(int sighting_index, ui_photo_t kind, const lv_image_dsc_t *image)
 {
     if (sighting_index < 0) {
         ui.bird_photo = image;
@@ -266,7 +239,10 @@ void ui_set_photo(int sighting_index, bool full, const lv_image_dsc_t *image)
         }
         return;
     }
-    if (sighting_index == 0 && !full) {
+    if (kind == UI_PHOTO_TILE) {
+        if (sighting_index != 0) {
+            return;
+        }
         const lv_image_dsc_t *old = ui.home_thumb;
         ui.home_thumb = image;
         ui_home_set_thumb(image, old != NULL && old != image);
@@ -274,13 +250,13 @@ void ui_set_photo(int sighting_index, bool full, const lv_image_dsc_t *image)
             ui_viewer_forget(old);
         }
     }
-    ui_viewer_photo(sighting_index, full, image);
+    ui_viewer_photo(sighting_index, kind, image);
 }
 
 void ui_tick(int64_t now_ms)
 {
     ui.now_ms = now_ms;
-    update_dimming(now_ms);
+    update_backlight();
 
     int send;
     if (setpoint_due(&ui.setpoint, now_ms, &send)) {

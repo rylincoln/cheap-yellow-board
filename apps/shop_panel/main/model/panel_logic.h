@@ -11,8 +11,6 @@
 #define TOGGLE_CONFIRM_MS 5000
 #define SETPOINT_SEND_MS 1000
 #define SETPOINT_HOLD_MS 5000
-#define DIMMER_WAKE_MS 60000
-#define DIMMER_NIGHT_PERCENT 10
 #define LINK_OFFLINE_FAILURES 3
 #define PANEL_STALE_MS 300000
 
@@ -51,14 +49,6 @@ typedef struct {
 void setpoint_follow(setpoint_t *s, int ha_value, int64_t now);
 void setpoint_step(setpoint_t *s, int delta, int min, int max, int64_t now);
 bool setpoint_due(setpoint_t *s, int64_t now, int *send); /* true once per burst */
-
-/* At night the backlight sits at DIMMER_NIGHT_PERCENT; a touch wakes it for
-   DIMMER_WAKE_MS and does nothing else. */
-typedef struct {
-    int64_t awake_until;
-} dimmer_t;
-bool dimmer_touch(dimmer_t *d, bool sun_up, int64_t now); /* true: swallow this touch */
-int dimmer_level(const dimmer_t *d, bool sun_up, int day_percent, int64_t now);
 
 typedef struct {
     int failures;
