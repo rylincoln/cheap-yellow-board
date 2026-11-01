@@ -23,6 +23,8 @@ typedef struct {
     const uint8_t *jpeg;
     size_t length, offset;
     uint16_t *pixels; /* the decoder's output, width x height */
+    bool (*stop)(void);
+    bool stopped;
     int64_t last_yield;
     int width, height;
 } decode_t;
@@ -30,6 +32,10 @@ typedef struct {
 static UINT input(JDEC *decoder, BYTE *buffer, UINT wanted)
 {
     decode_t *d = decoder->device;
+    if (d->stop != NULL && d->stop()) {
+        d->stopped = true;
+        return 0; /* the decoder gives up for want of input */
+    }
     int64_t now = esp_timer_get_time();
     if (now - d->last_yield > YIELD_US) {
         vTaskDelay(1);
@@ -67,14 +73,15 @@ void jpeg_image_free(lv_image_dsc_t *image)
 }
 
 esp_err_t jpeg_decode_rgb565(const uint8_t *jpeg, size_t length, int max_w, int max_h,
-                             lv_image_dsc_t *out)
+                             bool (*stop)(void), lv_image_dsc_t *out)
 {
     jpeg_image_free(out);
     void *work = heap_caps_malloc(WORK_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (work == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    decode_t d = {.jpeg = jpeg, .length = length, .last_yield = esp_timer_get_time()};
+    decode_t d = {
+        .jpeg = jpeg, .length = length, .stop = stop, .last_yield = esp_timer_get_time()};
     JDEC decoder;
     JRESULT result = jd_prepare(&decoder, input, work, WORK_SIZE, &d);
     if (result != JDR_OK || decoder.width == 0 || decoder.height == 0) {
@@ -107,6 +114,9 @@ esp_err_t jpeg_decode_rgb565(const uint8_t *jpeg, size_t length, int max_w, int 
         heap_caps_free(d.pixels);
         if (pixels != d.pixels) {
             heap_caps_free(pixels);
+        }
+        if (d.stopped) {
+            return ESP_ERR_INVALID_STATE;
         }
         ESP_LOGW(TAG, "Decode failed: %d", result);
         return ESP_ERR_INVALID_RESPONSE;

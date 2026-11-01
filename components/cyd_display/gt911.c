@@ -70,19 +70,21 @@ esp_err_t gt911_init(i2c_master_bus_handle_t bus, gpio_num_t reset, gpio_num_t i
 
 bool gt911_read(int16_t *x, int16_t *y)
 {
-    uint8_t status = 0;
-    if (device == NULL || read_register(REG_STATUS, &status, 1) != ESP_OK) {
+    if (device == NULL) {
         return false;
     }
-    if (status & 0x80) {
+    /* A failed read keeps the last state: reporting a release would make one
+       held press into two taps. */
+    uint8_t status = 0;
+    if (read_register(REG_STATUS, &status, 1) == ESP_OK && (status & 0x80)) {
         int touches = status & 0x0F;
         uint8_t point[5];
-        if (touches > 0 && touches <= 5 && read_register(REG_POINT_1, point, sizeof(point)) == ESP_OK) {
+        if (touches == 0 || touches > 5) {
+            last_pressed = false;
+        } else if (read_register(REG_POINT_1, point, sizeof(point)) == ESP_OK) {
             last_x = (int16_t)(point[1] | (point[2] << 8));
             last_y = (int16_t)(point[3] | (point[4] << 8));
             last_pressed = true;
-        } else {
-            last_pressed = false;
         }
         write_register(REG_STATUS, 0);
     }

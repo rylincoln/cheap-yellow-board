@@ -36,6 +36,42 @@ static void test_garage_disabled(void)
     CHECK(!garage_arm_armed(&g, 30));
 }
 
+/* A touch glitch, or a press that bounces, makes a second tap within
+   moments of the first: it must not open the door. */
+static void test_garage_confirm_too_soon(void)
+{
+    garage_arm_t g = {0};
+    CHECK(garage_arm_tap(&g, 1000, true) == GARAGE_TAP_ARMED);
+    CHECK(garage_arm_tap(&g, 1100, true) == GARAGE_TAP_IGNORED);
+    CHECK(garage_arm_armed(&g, 1100));
+    CHECK(garage_arm_tap(&g, 1399, true) == GARAGE_TAP_IGNORED);
+    /* Ignoring a tap doesn't restart the 3 s. */
+    CHECK(garage_arm_left(&g, 2500) > 0.49f && garage_arm_left(&g, 2500) < 0.51f);
+    CHECK(garage_arm_tap(&g, 1400, true) == GARAGE_TAP_SEND);
+    CHECK(!garage_arm_armed(&g, 1400));
+}
+
+/* A press that slides, a wipe, isn't a tap. */
+static void test_tap_still(void)
+{
+    CHECK(tap_still(0, 0));
+    CHECK(tap_still(12, -12));
+    CHECK(tap_still(-12, 12));
+    CHECK(!tap_still(13, 0));
+    CHECK(!tap_still(0, -13));
+    CHECK(!tap_still(200, 3));
+}
+
+/* A garage call that waited behind slow calls goes out late, when nobody
+   may be watching the door: drop it instead. */
+static void test_garage_call_stale(void)
+{
+    CHECK(!garage_call_stale(1000, 1000));
+    CHECK(!garage_call_stale(1000, 4000));
+    CHECK(garage_call_stale(1000, 4001));
+    CHECK(garage_call_stale(1000, 60000));
+}
+
 static void test_toggle_confirm(void)
 {
     toggle_t t = {0};
@@ -156,6 +192,9 @@ int main(void)
     test_garage_two_taps();
     test_garage_expires();
     test_garage_disabled();
+    test_garage_confirm_too_soon();
+    test_tap_still();
+    test_garage_call_stale();
     test_toggle_confirm();
     test_toggle_revert();
     test_toggle_second_tap();

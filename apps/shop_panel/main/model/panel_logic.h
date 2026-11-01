@@ -8,14 +8,22 @@
 #include "panel_model.h"
 
 #define GARAGE_ARM_MS 3000
+/* The confirming tap must come at least this long after the arming one, so
+   a bounce or a touch glitch can't be both. */
+#define GARAGE_CONFIRM_MIN_MS 400
+/* A garage call not made within this long of its tap is dropped. */
+#define GARAGE_CALL_STALE_MS 3000
+/* A press that moves further than this, either way, isn't a tap. */
+#define TAP_STILL_PX 12
 #define TOGGLE_CONFIRM_MS 5000
 #define SETPOINT_SEND_MS 1000
 #define SETPOINT_HOLD_MS 5000
 #define LINK_OFFLINE_FAILURES 3
 #define PANEL_STALE_MS 300000
 
-/* The garage button: the first tap arms it, a second within
-   GARAGE_ARM_MS sends. */
+/* The garage button: the first tap arms it, a second from
+   GARAGE_CONFIRM_MIN_MS to GARAGE_ARM_MS later sends. A second tap sooner
+   is ignored and leaves it armed. */
 typedef enum { GARAGE_TAP_ARMED, GARAGE_TAP_SEND, GARAGE_TAP_IGNORED } garage_tap_t;
 typedef struct {
     int64_t armed_until;
@@ -25,6 +33,10 @@ garage_tap_t garage_arm_tap(garage_arm_t *g, int64_t now, bool enabled);
 bool garage_arm_armed(const garage_arm_t *g, int64_t now);
 float garage_arm_left(const garage_arm_t *g, int64_t now); /* 1.0 just armed .. 0.0 */
 void garage_arm_cancel(garage_arm_t *g);
+/* True when a garage call tapped at tapped_at is too old to make at now. */
+bool garage_call_stale(int64_t tapped_at, int64_t now);
+/* True when a press that moved dx, dy from where it started is a tap. */
+bool tap_still(int32_t dx, int32_t dy);
 
 /* A switch shows the tapped state at once and holds it until HA agrees, or
    TOGGLE_CONFIRM_MS passes and it goes back to HA's state. */

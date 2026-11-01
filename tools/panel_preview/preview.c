@@ -282,6 +282,11 @@ int main(int argc, char **argv)
         state.shop_battery_w.value = 5281;
         state.shop_runtime_h.value = 130;
         show_home(&link_ok);
+    } else if (strcmp(scene, "unavailable") == 0) {
+        /* HA can't reach the door light; the fan has no label. */
+        state.door_light.known = false;
+        state.exhaust_fan = (panel_switch_t){0};
+        show_home(&link_ok);
     } else {
         fprintf(stderr, "unknown scene %s\n", scene);
         return 2;

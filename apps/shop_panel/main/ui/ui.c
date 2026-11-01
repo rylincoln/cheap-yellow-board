@@ -11,7 +11,7 @@ ui_t ui;
 void ui_emit(ui_action_kind_t kind, int value)
 {
     if (ui.on_action != NULL) {
-        const ui_action_t action = {.kind = kind, .value = value};
+        const ui_action_t action = {.kind = kind, .value = value, .at_ms = ui.now_ms};
         ui.on_action(&action);
     }
 }

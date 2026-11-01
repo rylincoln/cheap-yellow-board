@@ -7,6 +7,10 @@ garage_tap_t garage_arm_tap(garage_arm_t *g, int64_t now, bool enabled)
         return GARAGE_TAP_IGNORED;
     }
     if (garage_arm_armed(g, now)) {
+        int64_t armed_at = g->armed_until - GARAGE_ARM_MS;
+        if (now - armed_at < GARAGE_CONFIRM_MIN_MS) {
+            return GARAGE_TAP_IGNORED;
+        }
         g->armed_until = 0;
         return GARAGE_TAP_SEND;
     }
@@ -27,6 +31,16 @@ float garage_arm_left(const garage_arm_t *g, int64_t now)
 void garage_arm_cancel(garage_arm_t *g)
 {
     g->armed_until = 0;
+}
+
+bool garage_call_stale(int64_t tapped_at, int64_t now)
+{
+    return now - tapped_at > GARAGE_CALL_STALE_MS;
+}
+
+bool tap_still(int32_t dx, int32_t dy)
+{
+    return dx >= -TAP_STILL_PX && dx <= TAP_STILL_PX && dy >= -TAP_STILL_PX && dy <= TAP_STILL_PX;
 }
 
 void toggle_tap(toggle_t *t, bool ha_on, int64_t now)

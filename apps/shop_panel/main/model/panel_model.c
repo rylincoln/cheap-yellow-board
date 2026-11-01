@@ -78,6 +78,13 @@ static outlook_t read_outlook(const char *state)
     return OUTLOOK_OTHER;
 }
 
+/* "on" or "off"; anything else (unavailable, unknown) is neither. */
+static panel_switch_t read_switch(const char *state)
+{
+    bool on = strcmp(state, "on") == 0;
+    return (panel_switch_t){.present = true, .known = on || strcmp(state, "off") == 0, .on = on};
+}
+
 static door_state_t read_door(const char *state)
 {
     static const struct {
@@ -181,12 +188,8 @@ static void read_role(const char *json, int role, json_value_t object, panel_sta
         state->garage = read_door(text);
         break;
     case PANEL_ROLE_garage_obstruction: state->obstructed = strcmp(text, "on") == 0; break;
-    case PANEL_ROLE_door_light:
-        state->door_light = (panel_switch_t){.present = true, .on = strcmp(text, "on") == 0};
-        break;
-    case PANEL_ROLE_exhaust_fan:
-        state->exhaust_fan = (panel_switch_t){.present = true, .on = strcmp(text, "on") == 0};
-        break;
+    case PANEL_ROLE_door_light: state->door_light = read_switch(text); break;
+    case PANEL_ROLE_exhaust_fan: state->exhaust_fan = read_switch(text); break;
     case PANEL_ROLE_heat_pump:
         state->heat_pump_present = true;
         state->hvac = read_hvac(text);

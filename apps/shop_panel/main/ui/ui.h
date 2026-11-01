@@ -27,6 +27,7 @@ typedef enum {
 typedef struct {
     ui_action_kind_t kind;
     int value;
+    int64_t at_ms; /* when the UI emitted it, on ui_tick's clock */
 } ui_action_t;
 
 typedef void (*ui_action_fn)(const ui_action_t *action);

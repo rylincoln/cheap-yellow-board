@@ -138,6 +138,13 @@ static void call(const ui_action_t *action)
     char body[96];
     switch (action->kind) {
     case UI_GARAGE:
+        /* Behind slow calls the tap may be long past; nobody may be
+           watching the door now. */
+        if (garage_call_stale(action->at_ms, now_ms())) {
+            ESP_LOGW(TAG, "Dropped a garage call tapped %lld ms ago",
+                     (long long)(now_ms() - action->at_ms));
+            return;
+        }
         domain = "cover";
         service = action->value ? "open_cover" : "close_cover";
         snprintf(body, sizeof(body), "{\"label_id\":\"cyd_garage_door\"}");

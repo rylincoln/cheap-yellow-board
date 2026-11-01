@@ -36,7 +36,8 @@ typedef enum { OUTLOOK_UNKNOWN, OUTLOOK_OK, OUTLOOK_CRITICAL, OUTLOOK_OTHER } ou
 typedef enum { HVAC_UNKNOWN = -1, HVAC_OFF, HVAC_AUTO, HVAC_HEAT, HVAC_COOL, HVAC_DRY, HVAC_FAN } hvac_mode_t;
 
 typedef struct {
-    bool present;
+    bool present; /* the label is on an entity */
+    bool known;   /* HA says on or off, not unavailable or unknown */
     bool on;
 } panel_switch_t;
 

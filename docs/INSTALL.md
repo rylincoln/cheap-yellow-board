@@ -137,7 +137,7 @@ What to expect:
 - **First build of each project:** about 7 to 17 minutes, because each project has its own build folder (`%USERPROFILE%\.platformio\cyd-*-build`) and compiles all of ESP-IDF. Later builds take seconds to a couple of minutes.
 - **Downloaded components** (`espressif/qrcode` for the launcher) land in that project's `managed_components/`, which is git-ignored, at the exact version in its `dependencies.lock`.
 - **Output:** `firmware.bin` in that project's build folder. The launcher also produces `bootloader.bin`, `partitions.bin` and `ota_data_initial.bin`.
-- **After editing `sdkconfig.defaults`:** delete the generated `sdkconfig.esp32dev` in that project's folder, so the new defaults apply. Expect a full rebuild.
+- **After editing `sdkconfig.defaults`:** delete the generated `sdkconfig.esp32dev` in that project's folder (`sdkconfig.esp32s3` for the shop panel, here and below), so the new defaults apply. Expect a full rebuild.
 - **After adding source files or an `idf_component.yml`** under the shared `components/` folder: also delete the project's `sdkconfig.esp32dev`. PlatformIO re-runs CMake only when the project's own `CMakeLists.txt` or `sdkconfig` changes, so without this the new files aren't built.
 - **After changing a bootloader setting** in `launcher/sdkconfig.defaults`: delete `sdkconfig.esp32dev`, and also the `bootloader` folder inside the build directory (`%USERPROFILE%\.platformio\cyd-launcher-build\esp32dev\bootloader`). The bootloader's own sub-build doesn't pick up a regenerated `sdkconfig.esp32dev`.
 
@@ -239,7 +239,7 @@ The slots are `ota_0` at `0x20000` and `ota_1` at `0x420000`.
 
 **Labels, not sensor IDs.** The panel finds its entities by Home Assistant labels named `cyd_<role>`, such as `cyd_shop_battery` and `cyd_garage_door`. Create each label in Home Assistant (Settings → Labels) and put it on the entity that fills the role. The README lists all 17 roles. A missing label leaves its reading at `--`, and the settings sheet lists the missing ones. Labels need Home Assistant 2024.4 or newer.
 
-**Pushes** work as above, from `apps/shop_panel`, with the board named: `CYD_HOST=cyd-xxxx.local pio run -t upload`, where `xxxx` is the last four hex digits of the board's MAC address; the settings sheet shows its name and IP address. It refuses a launcher image (`no launcher here`) and an image built for the other chip, so a 3.5" dashboard pushed to it by mistake changes nothing. Pushing the shop panel to a 3.5" board is refused the same way. It checks GitHub for its own `shop_panel` release, not the launcher's.
+**Pushes** work as above, from `apps/shop_panel`, with the board named: `CYD_HOST=cyd-xxxx.local pio run -t upload`, where `xxxx` is the last four hex digits of the board's MAC address; the settings sheet shows its name and IP address. It refuses an image built for the other chip, so a 3.5" dashboard, or the launcher, pushed to it by mistake changes nothing (`image is for another chip`). Pushing the shop panel to a 3.5" board is refused the same way. It checks GitHub for its own `shop_panel` release, not the launcher's.
 
 ### Updates from GitHub
 
@@ -260,7 +260,7 @@ The workflow needs the repository's Actions to have **read and write** permissio
 | `cc1.exe: fatal error: /?/C:/...` or other path errors | The project path is too long. Clone to a shorter folder. |
 | esptool: `The chip stopped responding` | Retry at a lower baud rate, such as `-b 115200`. Use a short, good USB cable. |
 | esptool can't open the port | Close any serial monitor, or other program, using the COM port. |
-| A `sdkconfig.defaults` change has no effect | Delete `sdkconfig.esp32dev` and rebuild. |
+| A `sdkconfig.defaults` change has no effect | Delete `sdkconfig.esp32dev` (`sdkconfig.esp32s3` for the shop panel) and rebuild. |
 | CI build fails on size | The workflow checks each app's `firmware.bin` against its slot: the `ota_0` size in the app's own `partitions.csv` if it has one (the shop panel's 4,194,304 bytes), else a launcher slot, 1,376,256 bytes. The launcher's is checked against the factory partition, 1,310,720 bytes. Make the image smaller. |
 | The launcher says `DOWNLOAD FAILED` and `wrong chip` | The release's image is for another chip, though its notes didn't say so. The slot is as it was. |
 | `pio run -t upload` prints `busy <seconds>` | The board is installing, or is inside the 60 second window after a new build starts. The script waits and retries three times; run it again after that. |

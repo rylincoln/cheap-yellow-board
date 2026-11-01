@@ -60,8 +60,8 @@ static void test_model_full(void)
     CHECK(s.car_range.known && near(s.car_range.value, 243));
     CHECK(s.car_charging_w.known && near(s.car_charging_w.value, 0));
     CHECK(s.garage_present && s.garage == DOOR_CLOSED && !s.obstructed);
-    CHECK(s.door_light.present && !s.door_light.on);
-    CHECK(s.exhaust_fan.present && !s.exhaust_fan.on);
+    CHECK(s.door_light.present && s.door_light.known && !s.door_light.on);
+    CHECK(s.exhaust_fan.present && s.exhaust_fan.known && !s.exhaust_fan.on);
     CHECK(s.heat_pump_present && s.hvac == HVAC_OFF);
     CHECK(s.target.known && near(s.target.value, 77));
     CHECK(s.unit_temp.known && near(s.unit_temp.value, 71));
@@ -86,6 +86,8 @@ static void test_model_odd_values(void)
         "\"garage_door\":{\"e\":\"x\",\"s\":\"opening\",\"age\":1},"
         "\"garage_obstruction\":{\"e\":\"x\",\"s\":\"on\",\"age\":1},"
         "\"heat_pump\":{\"e\":\"x\",\"s\":\"heat_cool\",\"age\":1,\"t\":null},"
+        "\"door_light\":{\"e\":\"x\",\"s\":\"unavailable\",\"age\":1},"
+        "\"exhaust_fan\":{\"e\":\"x\",\"s\":\"unknown\",\"age\":1},"
         "\"sun\":\"below_horizon\"}";
     panel_state_t s;
     CHECK(parse(ODD, &s));
@@ -99,11 +101,16 @@ static void test_model_odd_values(void)
     CHECK(s.garage == DOOR_OPENING && s.obstructed);
     CHECK(s.hvac == HVAC_AUTO && !s.target.known);
     CHECK(s.min_temp < s.max_temp); /* defaults when the reply has none */
+    /* A switch HA can't reach is neither on nor off. */
+    CHECK(s.door_light.present && !s.door_light.known);
+    CHECK(s.exhaust_fan.present && !s.exhaust_fan.known);
     CHECK(!s.sun_up);
     CHECK(!s.have_clock);
     CHECK(parse("{\"shop_outlook\":{\"e\":\"x\",\"s\":\"Low\",\"age\":1,\"dawn\":null}}", &s));
     CHECK(s.shop_outlook == OUTLOOK_OTHER);
     CHECK(!s.shop_dawn.known);
+    CHECK(parse("{\"door_light\":{\"e\":\"x\",\"s\":\"on\",\"age\":1}}", &s));
+    CHECK(s.door_light.known && s.door_light.on);
 }
 
 static void test_model_missing_roles(void)

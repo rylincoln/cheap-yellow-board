@@ -42,6 +42,7 @@ static const char *TAG = "wildlife_link";
 static char base[WILDLIFE_URL_SIZE];
 static TaskHandle_t task;
 static volatile int wanted_index = -1;
+static int viewing = -1; /* the sighting view() is fetching, else -1 */
 static volatile bool ok = true;
 
 static uint8_t *body;
@@ -74,8 +75,15 @@ static void pair_given(photo_pair_t *pair, const lv_image_dsc_t *image)
     pair->given = image == &pair->image[0] ? 0 : 1;
 }
 
-/* GETs base + path into body, growing it up to limit. */
-static esp_err_t fetch(const char *path, size_t limit, size_t *length)
+/* True when the viewer has moved on from the sighting being fetched. */
+static bool view_stale(void)
+{
+    return viewing >= 0 && wanted_index != viewing;
+}
+
+/* GETs base + path into body, growing it up to limit. stop, if not NULL,
+   ends it early with ESP_ERR_INVALID_STATE. */
+static esp_err_t fetch(const char *path, size_t limit, bool (*stop)(void), size_t *length)
 {
     char url[WILDLIFE_URL_SIZE + 128];
     if (!wildlife_join_url(base, path, url, sizeof(url))) {
@@ -101,9 +109,25 @@ static esp_err_t fetch(const char *path, size_t limit, size_t *length)
         ESP_LOGW(TAG, "GET %s: %lld bytes is over %u", path, (long long)content_length,
                  (unsigned)limit);
         result = ESP_ERR_INVALID_SIZE;
+    } else if (result == ESP_OK && content_length > (int64_t)body_capacity) {
+        /* A fresh buffer, not realloc: copying the last photo across would
+           need room for both. */
+        heap_caps_free(body);
+        body_capacity = 0;
+        body = heap_caps_malloc((size_t)content_length + 1, MALLOC_CAP_SPIRAM);
+        if (body == NULL) {
+            ESP_LOGW(TAG, "GET %s: no room for %lld bytes", path, (long long)content_length);
+            result = ESP_ERR_NO_MEM;
+        } else {
+            body_capacity = (size_t)content_length;
+        }
     }
     *length = 0;
     while (result == ESP_OK) {
+        if (stop != NULL && stop()) {
+            result = ESP_ERR_INVALID_STATE;
+            break;
+        }
         if (*length == body_capacity) {
             if (body_capacity >= limit) {
                 ESP_LOGW(TAG, "GET %s: over %u bytes", path, (unsigned)limit);
@@ -142,22 +166,35 @@ static esp_err_t fetch(const char *path, size_t limit, size_t *length)
     return result;
 }
 
-/* Fetches path and decodes it to cover w x h into pair's free buffer. */
+/* Fetches path and decodes it to cover w x h into pair's free buffer. stop
+   is as for fetch, and also ends the decode. */
 static lv_image_dsc_t *fetch_photo(const char *path, size_t limit, photo_pair_t *pair, int w,
-                                   int h)
+                                   int h, bool (*stop)(void))
 {
     int64_t start = esp_timer_get_time();
     size_t length;
-    esp_err_t result = fetch(path, limit, &length);
+    esp_err_t result = fetch(path, limit, stop, &length);
     int64_t fetched = esp_timer_get_time();
+    if (result == ESP_ERR_INVALID_STATE) {
+        ESP_LOGI(TAG, "%s: not wanted any more; stopped after %lld ms", path,
+                 (long long)(fetched - start) / 1000);
+        return NULL;
+    }
     if (result != ESP_OK) {
-        /* A photo too big to take is not the gallery being down. */
-        ok = result == ESP_ERR_INVALID_SIZE;
+        /* A photo too big to take, or to fit, is not the gallery being
+           down. */
+        if (result != ESP_ERR_NO_MEM) {
+            ok = result == ESP_ERR_INVALID_SIZE;
+        }
         return NULL;
     }
     ok = true;
     lv_image_dsc_t *image = pair_next(pair);
-    result = jpeg_decode_rgb565(body, length, w, h, image);
+    result = jpeg_decode_rgb565(body, length, w, h, stop, image);
+    if (result == ESP_ERR_INVALID_STATE) {
+        ESP_LOGI(TAG, "%s: not wanted any more; decode stopped", path);
+        return NULL;
+    }
     ESP_LOGI(TAG, "%s: %u bytes, fetched in %lld ms, decoded in %lld ms", path,
              (unsigned)length, (long long)(fetched - start) / 1000,
              (long long)(esp_timer_get_time() - fetched) / 1000);
@@ -174,7 +211,7 @@ static void give_list(void)
 static void poll_gallery(void)
 {
     size_t length;
-    if (fetch("/frame/wildlife", LIST_LIMIT, &length) != ESP_OK) {
+    if (fetch("/frame/wildlife", LIST_LIMIT, NULL, &length) != ESP_OK) {
         ok = false;
         give_list(); /* the last list, marked offline */
         return;
@@ -195,7 +232,7 @@ static void poll_gallery(void)
     if (sighting_count > 0 && strcmp(sightings[0].thumb_url, tile_url) != 0) {
         char url[sizeof(tile_url)];
         snprintf(url, sizeof(url), "%s", sightings[0].thumb_url);
-        const lv_image_dsc_t *image = fetch_photo(url, THUMB_LIMIT, &tile, TILE_W, TILE_H);
+        const lv_image_dsc_t *image = fetch_photo(url, THUMB_LIMIT, &tile, TILE_W, TILE_H, NULL);
         if (image != NULL) {
             snprintf(tile_url, sizeof(tile_url), "%s", url);
             pair_given(&tile, image);
@@ -217,26 +254,29 @@ static void view(int index)
         return;
     }
     wildlife_sighting_t s = sightings[index];
+    /* A swipe while this one loads stops its fetch or decode, so the next
+       sighting's thumbnail isn't kept waiting. */
+    viewing = index;
     /* The thumbnail at screen size first, in a quarter second, while the
        photo takes seconds; the tile's thumbnail would be stretched 3x. */
     const lv_image_dsc_t *image =
-        fetch_photo(s.thumb_url, THUMB_LIMIT, &viewer, SCREEN_W, SCREEN_H);
+        fetch_photo(s.thumb_url, THUMB_LIMIT, &viewer, SCREEN_W, SCREEN_H, view_stale);
     if (image != NULL && !superseded(index)) {
         pair_given(&viewer, image);
         lvgl_port_lock();
         ui_set_photo(index, UI_PHOTO_STAND_IN, image);
         lvgl_port_unlock();
     }
-    if (superseded(index) || s.image_url[0] == '\0') {
-        return;
+    if (!superseded(index) && s.image_url[0] != '\0') {
+        image = fetch_photo(s.image_url, PHOTO_LIMIT, &viewer, SCREEN_W, SCREEN_H, view_stale);
+        if (image != NULL && !superseded(index)) {
+            pair_given(&viewer, image);
+            lvgl_port_lock();
+            ui_set_photo(index, UI_PHOTO_FULL, image);
+            lvgl_port_unlock();
+        }
     }
-    image = fetch_photo(s.image_url, PHOTO_LIMIT, &viewer, SCREEN_W, SCREEN_H);
-    if (image != NULL && !superseded(index)) {
-        pair_given(&viewer, image);
-        lvgl_port_lock();
-        ui_set_photo(index, UI_PHOTO_FULL, image);
-        lvgl_port_unlock();
-    }
+    viewing = -1;
 }
 
 static void view_birds(void)
@@ -247,7 +287,8 @@ static void view_birds(void)
     }
     char url[sizeof(bird_url)];
     snprintf(url, sizeof(url), "%s", birds[0].photo_url);
-    const lv_image_dsc_t *image = fetch_photo(url, THUMB_LIMIT, &bird, BIRD_SIZE, BIRD_SIZE);
+    const lv_image_dsc_t *image =
+        fetch_photo(url, THUMB_LIMIT, &bird, BIRD_SIZE, BIRD_SIZE, NULL);
     if (image != NULL) {
         snprintf(bird_url, sizeof(bird_url), "%s", url);
         pair_given(&bird, image);

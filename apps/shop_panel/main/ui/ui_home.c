@@ -31,7 +31,7 @@ typedef struct {
 } power_card_t;
 
 typedef struct {
-    lv_obj_t *tile, *sw, *not_linked;
+    lv_obj_t *tile, *sw, *no_state;
     toggle_t *toggle;
     ui_action_kind_t action;
 } switch_tile_t;
@@ -44,6 +44,7 @@ static struct {
     lv_obj_t *name, *where_camera, *where_time, *heard_title, *heard_bird;
     lv_obj_t *garage, *garage_title, *garage_state, *garage_chip, *garage_chip_label,
         *garage_track, *garage_fill;
+    lv_point_t garage_press; /* where the press on the garage card began */
     switch_tile_t door_light, exhaust_fan;
     lv_obj_t *heat, *heat_title, *heat_temps, *heat_set;
     ui_span_t heat_temp, heat_inside;
@@ -502,9 +503,22 @@ void ui_home_sightings(bool new_one)
 
 /* ---- Garage ---- */
 
+/* Only a short press that stays put is a tap: a wipe across the card, or a
+   long press, isn't. */
+static void garage_pressed(lv_event_t *event)
+{
+    (void)event;
+    lv_indev_get_point(lv_indev_active(), &h.garage_press);
+}
+
 static void garage_clicked(lv_event_t *event)
 {
     (void)event;
+    lv_point_t release;
+    lv_indev_get_point(lv_indev_active(), &release);
+    if (!tap_still(release.x - h.garage_press.x, release.y - h.garage_press.y)) {
+        return;
+    }
     const panel_state_t *s = &ui.state;
     bool usable = ui_controls_enabled() && s->garage_present && s->garage != DOOR_UNKNOWN;
     garage_tap_t tap = garage_arm_tap(&ui.garage, ui.now_ms, usable);
@@ -521,7 +535,8 @@ static void create_garage(void)
     h.garage = ui_card(h.screen, 312, 24, 160, 56);
     lv_obj_add_flag(h.garage, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_border_color(h.garage, lv_color_hex(UI_AMBER), 0);
-    lv_obj_add_event_cb(h.garage, garage_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(h.garage, garage_pressed, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(h.garage, garage_clicked, LV_EVENT_SHORT_CLICKED, NULL);
     h.garage_title = ui_label(h.garage, &ui_font_12, UI_SECONDARY, "Garage door");
     lv_obj_set_pos(h.garage_title, 0, -1);
     h.garage_state = ui_label(h.garage, &ui_font_semibold_16, UI_TEXT, "");
@@ -608,7 +623,8 @@ static const panel_switch_t *switch_state(const switch_tile_t *t)
 static void switch_clicked(lv_event_t *event)
 {
     switch_tile_t *t = lv_event_get_user_data(event);
-    if (disarmed_garage() || !ui_controls_enabled() || !switch_state(t)->present) {
+    /* A switch HA can't reach shows no state, so a tap has nothing to flip. */
+    if (disarmed_garage() || !ui_controls_enabled() || !switch_state(t)->known) {
         return;
     }
     toggle_tap(t->toggle, switch_state(t)->on, ui.now_ms);
@@ -645,16 +661,18 @@ static void create_switch(switch_tile_t *t, int32_t y, const char *name, toggle_
     lv_obj_set_style_bg_opa(t->sw, LV_OPA_COVER, LV_PART_KNOB);
     lv_obj_set_style_pad_all(t->sw, -3, LV_PART_KNOB);
 
-    t->not_linked = ui_label(t->tile, &ui_font_12, UI_SECONDARY, "Not linked");
-    lv_obj_align(t->not_linked, LV_ALIGN_RIGHT_MID, 0, 0);
+    /* No room beside the name for words: "--", as for a missing reading. */
+    t->no_state = ui_label(t->tile, &ui_font_14, UI_SECONDARY, "--");
+    lv_obj_align(t->no_state, LV_ALIGN_RIGHT_MID, 0, 0);
 }
 
 static void refresh_switch(switch_tile_t *t)
 {
     const panel_switch_t *state = switch_state(t);
-    set_hidden(t->sw, !state->present);
-    set_hidden(t->not_linked, state->present);
-    if (!state->present) {
+    /* Without a label, or unavailable in HA: no state to show. */
+    set_hidden(t->sw, !state->known);
+    set_hidden(t->no_state, state->known);
+    if (!state->known) {
         return;
     }
     bool reverted = false;
