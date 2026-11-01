@@ -24,6 +24,9 @@
 /* The camera's 4K frames run to about 3 MB. */
 #define PHOTO_LIMIT (4 * 1024 * 1024)
 #define TIMEOUT_MS 15000
+/* esp_http_client_read fills all it's asked for, so ask for a little at a
+   time: a stop is noticed between reads. */
+#define READ_SIZE (16 * 1024)
 #define TASK_STACK (8 * 1024)
 #define TASK_PRIORITY 3
 
@@ -144,8 +147,9 @@ static esp_err_t fetch(const char *path, size_t limit, bool (*stop)(void), size_
             body = bigger;
             body_capacity = grown;
         }
+        size_t room = body_capacity - *length;
         int read = esp_http_client_read(client, (char *)body + *length,
-                                        (int)(body_capacity - *length));
+                                        (int)(room < READ_SIZE ? room : READ_SIZE));
         if (read < 0) {
             result = ESP_FAIL;
         } else if (read == 0) {
