@@ -17,7 +17,8 @@ LUCIDE_URL=https://registry.npmjs.org/lucide-static/-/lucide-static-0.460.0.tgz
 # Printable ASCII, degree, middle dot, ellipsis, minus, single angle quotes.
 TEXT_RANGE=0x20-0x7E,0xB0,0xB7,0x2026,0x2212,0x2039,0x203A
 # Lucide icon name and the macro panel_fonts.h gives it.
-ICONS="sun:SUN zap:ZAP battery-charging:BATTERY_CHARGING house:HOUSE warehouse:WAREHOUSE
+ICONS="sun:SUN zap:ZAP battery-charging:BATTERY_CHARGING battery-medium:BATTERY_MEDIUM
+hourglass:HOURGLASS house:HOUSE
 car:CAR camera:CAMERA music:MUSIC wifi:WIFI lightbulb:LIGHTBULB fan:FAN
 thermometer:THERMOMETER x:X minus:MINUS plus:PLUS sunrise:SUNRISE
 triangle-alert:TRIANGLE_ALERT chevron-left:CHEVRON_LEFT chevron-right:CHEVRON_RIGHT"

@@ -1,11 +1,13 @@
-/* The home screen: the status bar, the shop and shed cards, the camera and
+/* The home screen: the status bar, the shop's battery card, the camera and
    the controls, at the rects of the spec's layout table. */
 #include <stdio.h>
 #include <string.h>
 
 #include "ui_internal.h"
 
-#define RING 60
+#define RING 76
+#define STAT_X 98 /* the readings beside the ring */
+#define STAT_W 92
 #define THUMB_W 132
 #define THUMB_H 82
 #define TEXT_X (THUMB_W + 8)
@@ -14,11 +16,17 @@
 #define CAR_CHARGING_W 50
 #define LOW_BATTERY 20
 
+/* One reading beside the ring: an icon and a word above its value. */
 typedef struct {
-    lv_obj_t *card, *arc, *percent, *watts, *dawn;
+    lv_obj_t *title, *value;
+    ui_span_t icon, word;
+    uint32_t icon_color;
+} stat_t;
+
+typedef struct {
+    lv_obj_t *card, *arc, *percent, *dawn;
     ui_span_t number, sign;
-    ui_span_t icon_a, value_a, middle, icon_b, value_b;
-    uint32_t icon_b_color;
+    stat_t solar, load, flow, runtime;
     int target; /* the percent the ring is heading for; -1 unknown */
 } power_card_t;
 
@@ -31,7 +39,7 @@ typedef struct {
 static struct {
     lv_obj_t *screen;
     lv_obj_t *bar_left, *car_chip, *car_label, *offline_pill, *dot;
-    power_card_t shop, shed;
+    power_card_t shop;
     lv_obj_t *camera, *camera_title, *thumb_box, *thumb, *thumb_top, *placeholder, *new_dot;
     lv_obj_t *name, *where_camera, *where_time, *heard_title, *heard_bird;
     lv_obj_t *garage, *garage_title, *garage_state, *garage_chip, *garage_chip_label,
@@ -199,7 +207,7 @@ static void refresh_bar(void)
     }
 }
 
-/* ---- Shop and shed ---- */
+/* ---- The shop's battery ---- */
 
 static void ring_exec(void *var, int32_t value)
 {
@@ -210,23 +218,37 @@ static void ring_exec(void *var, int32_t value)
     ui_span_set(&p->number, number);
 }
 
-static void create_power_card(power_card_t *p, int32_t x, const char *title, const char *icon_b,
-                              uint32_t icon_b_color)
+static void create_stat(stat_t *stat, lv_obj_t *card, int32_t x, int32_t y, const char *icon,
+                        uint32_t icon_color, const char *word)
 {
-    p->card = ui_card(h.screen, x, 24, 146, 118);
+    stat->title = ui_spangroup(card);
+    ui_span_add(&stat->icon, stat->title, &ui_font_12, icon_color, icon);
+    ui_span_add(&stat->word, stat->title, &ui_font_12, UI_SECONDARY, word);
+    stat->icon_color = icon_color;
+    lv_obj_set_pos(stat->title, x, y);
+    stat->value = ui_label(card, &ui_font_semibold_20, UI_TEXT, "--");
+    ui_label_dot(stat->value, STAT_W);
+    lv_obj_set_pos(stat->value, x, y + 15);
+}
+
+static void create_power_card(power_card_t *p)
+{
+    p->card = ui_card(h.screen, 8, 24, 298, 118);
     lv_obj_set_style_pad_top(p->card, 7, 0);
-    lv_obj_set_style_pad_hor(p->card, 6, 0);
-    lv_obj_t *t = ui_label(p->card, &ui_font_12, UI_SECONDARY, title);
-    lv_obj_set_pos(t, 4, 0);
+    lv_obj_set_style_pad_hor(p->card, 10, 0);
+    lv_obj_t *t = ui_label(p->card, &ui_font_12, UI_SECONDARY, ICON_HOUSE "  Shop");
+    lv_obj_set_pos(t, 0, 0);
+    p->dawn = ui_label(p->card, &ui_font_12, UI_SECONDARY, "");
+    lv_obj_align(p->dawn, LV_ALIGN_TOP_RIGHT, 0, 0);
 
     p->arc = lv_arc_create(p->card);
     lv_obj_remove_style_all(p->arc);
     lv_obj_remove_flag(p->arc, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_size(p->arc, RING, RING);
-    lv_obj_align(p->arc, LV_ALIGN_TOP_MID, 0, 17);
-    lv_obj_set_style_arc_width(p->arc, 6, LV_PART_MAIN);
+    lv_obj_set_pos(p->arc, 0, 23);
+    lv_obj_set_style_arc_width(p->arc, 7, LV_PART_MAIN);
     lv_obj_set_style_arc_color(p->arc, lv_color_hex(UI_TRACK), LV_PART_MAIN);
-    lv_obj_set_style_arc_width(p->arc, 6, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_width(p->arc, 7, LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(p->arc, lv_color_hex(UI_GREEN), LV_PART_INDICATOR);
     lv_obj_set_style_arc_rounded(p->arc, true, LV_PART_INDICATOR);
     lv_arc_set_rotation(p->arc, 270);
@@ -236,21 +258,15 @@ static void create_power_card(power_card_t *p, int32_t x, const char *title, con
     p->target = -1;
 
     p->percent = ui_spangroup(p->arc);
-    ui_span_add(&p->number, p->percent, &ui_font_semibold_16, UI_TEXT, "--");
+    ui_span_add(&p->number, p->percent, &ui_font_semibold_20, UI_TEXT, "--");
     ui_span_add(&p->sign, p->percent, &ui_font_12, UI_SECONDARY, "");
     lv_obj_center(p->percent);
 
-    p->watts = ui_spangroup(p->card);
-    ui_span_add(&p->icon_a, p->watts, &ui_font_12, UI_AMBER, ICON_SUN);
-    ui_span_add(&p->value_a, p->watts, &ui_font_12, UI_SECONDARY, "");
-    ui_span_add(&p->middle, p->watts, &ui_font_12, UI_SECONDARY, "  \xC2\xB7  ");
-    ui_span_add(&p->icon_b, p->watts, &ui_font_12, icon_b_color, icon_b);
-    ui_span_add(&p->value_b, p->watts, &ui_font_12, UI_SECONDARY, "");
-    p->icon_b_color = icon_b_color;
-    lv_obj_align(p->watts, LV_ALIGN_TOP_MID, 0, 79);
-
-    p->dawn = ui_label(p->card, &ui_font_12, UI_SECONDARY, "");
-    lv_obj_align(p->dawn, LV_ALIGN_TOP_MID, 0, 93);
+    create_stat(&p->solar, p->card, STAT_X, 21, ICON_SUN, UI_AMBER, "  Solar");
+    create_stat(&p->load, p->card, STAT_X + STAT_W, 21, ICON_ZAP, UI_BLUE, "  Load");
+    create_stat(&p->flow, p->card, STAT_X, 62, ICON_BATTERY_MEDIUM, UI_SECONDARY, "  Battery");
+    create_stat(&p->runtime, p->card, STAT_X + STAT_W, 62, ICON_HOURGLASS, UI_SECONDARY,
+                "  To reserve");
 }
 
 static void refresh_ring(power_card_t *p, const panel_number_t *battery)
@@ -290,33 +306,50 @@ static void refresh_ring(power_card_t *p, const panel_number_t *battery)
     p->target = target;
 }
 
-static void refresh_power_card(power_card_t *p, const panel_number_t *battery,
-                               const panel_number_t *solar, const panel_number_t *other,
-                               const panel_number_t *dawn, outlook_t outlook)
+static void refresh_stat(stat_t *stat, const panel_number_t *n, const char *text,
+                         uint32_t value_color)
 {
-    refresh_ring(p, battery);
+    bool grey = stale(n);
+    ui_set_text(stat->value, text);
+    ui_set_color(stat->value, grey ? UI_STALE : value_color);
+    ui_span_color(&stat->icon, grey ? UI_STALE : stat->icon_color);
+    ui_span_color(&stat->word, grey ? UI_STALE : UI_SECONDARY);
+}
 
-    char watts[24];
-    format_watts(solar, watts + 1, sizeof(watts) - 1);
-    watts[0] = ' ';
-    ui_span_set(&p->value_a, watts);
-    format_watts(other, watts + 1, sizeof(watts) - 1);
-    ui_span_set(&p->value_b, watts);
-    bool grey = stale(solar) || stale(other);
-    ui_span_color(&p->icon_a, grey ? UI_STALE : UI_AMBER);
-    ui_span_color(&p->icon_b, grey ? UI_STALE : p->icon_b_color);
-    ui_span_color(&p->value_a, grey ? UI_STALE : UI_SECONDARY);
-    ui_span_color(&p->value_b, grey ? UI_STALE : UI_SECONDARY);
+static void refresh_power_card(power_card_t *p, const panel_state_t *s)
+{
+    refresh_ring(p, &s->shop_battery);
+
+    char text[24];
+    format_watts(&s->shop_solar, text, sizeof(text));
+    refresh_stat(&p->solar, &s->shop_solar, text, UI_TEXT);
+    format_watts(&s->shop_load, text, sizeof(text));
+    refresh_stat(&p->load, &s->shop_load, text, UI_TEXT);
+
+    /* Which way, in the word; how much, in the number. */
+    panel_number_t flow = s->shop_battery_w;
+    flow.value = flow.value < 0 ? -flow.value : flow.value;
+    format_watts(&flow, text, sizeof(text));
+    bool charging = s->shop_battery_w.known && s->shop_battery_w.value > BATTERY_IDLE_W;
+    char word[16];
+    snprintf(word, sizeof(word), "  %s", battery_flow_word(&s->shop_battery_w));
+    ui_span_set(&p->flow.word, word);
+    ui_span_set(&p->flow.icon, charging ? ICON_BATTERY_CHARGING : ICON_BATTERY_MEDIUM);
+    p->flow.icon_color = charging ? UI_GREEN : UI_SECONDARY;
+    refresh_stat(&p->flow, &s->shop_battery_w, text, charging ? UI_GREEN_TEXT : UI_TEXT);
+
+    format_hours(&s->shop_runtime_h, text, sizeof(text));
+    refresh_stat(&p->runtime, &s->shop_runtime_h, text, UI_TEXT);
 
     char percent[8], line[32];
-    format_percent(dawn, percent, sizeof(percent));
+    format_percent(&s->shop_dawn, percent, sizeof(percent));
     snprintf(line, sizeof(line), ICON_SUNRISE "  %s at dawn", percent);
     ui_set_text(p->dawn, line);
-    uint32_t color = outlook == OUTLOOK_OK         ? UI_GREEN_TEXT
-                     : outlook == OUTLOOK_CRITICAL ? UI_RED
-                     : outlook == OUTLOOK_OTHER    ? UI_AMBER_TEXT
-                                                   : UI_SECONDARY;
-    ui_set_color(p->dawn, tint(dawn, color));
+    uint32_t color = s->shop_outlook == OUTLOOK_OK         ? UI_GREEN_TEXT
+                     : s->shop_outlook == OUTLOOK_CRITICAL ? UI_RED
+                     : s->shop_outlook == OUTLOOK_OTHER    ? UI_AMBER_TEXT
+                                                           : UI_SECONDARY;
+    ui_set_color(p->dawn, tint(&s->shop_dawn, color));
 }
 
 /* ---- Camera ---- */
@@ -693,8 +726,7 @@ void ui_home_create(void)
 {
     h.screen = ui_screen();
     create_bar();
-    create_power_card(&h.shop, 8, ICON_HOUSE "  Shop", ICON_ZAP, UI_BLUE);
-    create_power_card(&h.shed, 160, ICON_WAREHOUSE "  Shed", ICON_BATTERY_CHARGING, UI_GREEN);
+    create_power_card(&h.shop);
     create_camera();
     create_garage();
     create_switch(&h.door_light, 84, ICON_LIGHTBULB "  Door light", &ui.door_light, UI_DOOR_LIGHT);
@@ -715,10 +747,7 @@ void ui_home_refresh(void)
     const panel_state_t *s = &ui.state;
     h.refreshed_at = ui.now_ms;
     refresh_bar();
-    refresh_power_card(&h.shop, &s->shop_battery, &s->shop_solar, &s->shop_load, &s->shop_dawn,
-                       s->shop_outlook);
-    refresh_power_card(&h.shed, &s->shed_battery, &s->shed_solar, &s->shed_charging,
-                       &s->shed_dawn, s->shed_outlook);
+    refresh_power_card(&h.shop, s);
     refresh_camera();
 
     bool armed = garage_arm_armed(&ui.garage, ui.now_ms);
@@ -733,7 +762,6 @@ void ui_home_refresh(void)
     lv_opa_t cards = armed ? UI_DISABLED_OPA : LV_OPA_COVER;
     lv_opa_t controls = armed || !enabled ? UI_DISABLED_OPA : LV_OPA_COVER;
     set_opa(h.shop.card, cards);
-    set_opa(h.shed.card, cards);
     set_opa(h.camera, cards);
     set_opa(h.garage, enabled ? LV_OPA_COVER : UI_DISABLED_OPA);
     set_opa(h.door_light.tile, controls);

@@ -10,10 +10,10 @@
 /* Every role, in the template's order. The template and the parser share
    this one list. */
 #define PANEL_ROLES(X)                                                                     \
-    X(shop_battery) X(shop_solar) X(shop_load) X(shop_outlook) X(shed_battery)             \
-    X(shed_solar) X(shed_charging) X(shed_outlook) X(outside) X(forecast) X(car_battery)  \
-    X(car_range) X(car_charging) X(garage_door) X(garage_obstruction) X(door_light)        \
-    X(exhaust_fan) X(heat_pump) X(shop_inside)
+    X(shop_battery) X(shop_solar) X(shop_load) X(shop_battery_power) X(shop_runtime)       \
+    X(shop_outlook) X(outside) X(forecast) X(car_battery) X(car_range) X(car_charging)     \
+    X(garage_door) X(garage_obstruction) X(door_light) X(exhaust_fan) X(heat_pump)         \
+    X(shop_inside)
 
 enum {
 #define PANEL_ROLE_ENUM(name) PANEL_ROLE_##name,
@@ -42,9 +42,9 @@ typedef struct {
 
 typedef struct {
     panel_number_t shop_battery, shop_solar, shop_load, shop_dawn;
+    panel_number_t shop_battery_w; /* into the battery: + charging, - draining */
+    panel_number_t shop_runtime_h; /* hours until the battery reaches its reserve */
     outlook_t shop_outlook;
-    panel_number_t shed_battery, shed_solar, shed_charging, shed_dawn;
-    outlook_t shed_outlook;
     panel_number_t outside;
     char condition[24]; /* HA's weather condition, such as "partlycloudy" */
     panel_number_t car_battery, car_range, car_charging_w;

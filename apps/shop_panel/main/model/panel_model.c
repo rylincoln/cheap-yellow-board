@@ -166,13 +166,8 @@ static void read_role(const char *json, int role, json_value_t object, panel_sta
         state->shop_outlook = read_outlook(text);
         state->shop_dawn = member_number(json, object, "dawn", age);
         break;
-    case PANEL_ROLE_shed_battery: state->shed_battery = number; break;
-    case PANEL_ROLE_shed_solar: state->shed_solar = number; break;
-    case PANEL_ROLE_shed_charging: state->shed_charging = number; break;
-    case PANEL_ROLE_shed_outlook:
-        state->shed_outlook = read_outlook(text);
-        state->shed_dawn = member_number(json, object, "dawn", age);
-        break;
+    case PANEL_ROLE_shop_battery_power: state->shop_battery_w = number; break;
+    case PANEL_ROLE_shop_runtime: state->shop_runtime_h = number; break;
     case PANEL_ROLE_outside: state->outside = number; break;
     case PANEL_ROLE_forecast:
         strncpy(state->condition, text, sizeof(state->condition) - 1);

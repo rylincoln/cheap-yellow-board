@@ -31,7 +31,7 @@ cc $CFLAGS -Wall -Wextra -Werror -Wno-unused-parameter \
     tools/panel_preview/preview.c $MAIN/ui/*.c $MAIN/fonts/*.c $MAIN/model/*.c \
     components/json_scan/json_scan.c "$OUT"/lvgl/*.o -lm -o "$OUT/preview"
 
-SCENES="${*:-home garage_armed door_light_pending heat_pump_sheet viewer birds settings connecting setup offline long_names critical}"
+SCENES="${*:-home garage_armed door_light_pending heat_pump_sheet viewer birds settings connecting setup offline long_names critical charging}"
 for scene in $SCENES; do
     echo "$scene"
     "$OUT/preview" "$scene" "$OUT/$scene.bmp"

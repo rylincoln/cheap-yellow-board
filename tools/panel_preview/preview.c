@@ -269,9 +269,18 @@ int main(int argc, char **argv)
         ui_set_sightings(sightings + 1, 2, birds, 4, true);
         show_home(&link_ok);
     } else if (strcmp(scene, "critical") == 0) {
-        state.shed_outlook = OUTLOOK_CRITICAL;
-        state.shed_battery.value = 18;
-        state.shed_dawn.value = 4;
+        state.shop_outlook = OUTLOOK_CRITICAL;
+        state.shop_battery.value = 18;
+        state.shop_dawn.value = 4;
+        state.shop_runtime_h.value = 0.6;
+        state.shop_battery_w.value = -1430;
+        show_home(&link_ok);
+    } else if (strcmp(scene, "charging") == 0) {
+        state.shop_battery.value = 64;
+        state.shop_solar.value = 7412;
+        state.shop_load.value = 2031;
+        state.shop_battery_w.value = 5281;
+        state.shop_runtime_h.value = 130;
         show_home(&link_ok);
     } else {
         fprintf(stderr, "unknown scene %s\n", scene);

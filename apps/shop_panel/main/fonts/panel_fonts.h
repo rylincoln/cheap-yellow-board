@@ -18,8 +18,9 @@ LV_FONT_DECLARE(icons_20)
 #define ICON_SUN "\xEE\x85\xBC" /* sun */
 #define ICON_ZAP "\xEE\x86\xB4" /* zap */
 #define ICON_BATTERY_CHARGING "\xEE\x81\x98" /* battery-charging */
+#define ICON_BATTERY_MEDIUM "\xEE\x81\x9B" /* battery-medium */
+#define ICON_HOURGLASS "\xEE\x8A\x96" /* hourglass */
 #define ICON_HOUSE "\xEE\x83\xB8" /* house */
-#define ICON_WAREHOUSE "\xEE\x8F\xAA" /* warehouse */
 #define ICON_CAR "\xEE\x87\x95" /* car */
 #define ICON_CAMERA "\xEE\x81\xA8" /* camera */
 #define ICON_MUSIC "\xEE\x84\xA6" /* music */

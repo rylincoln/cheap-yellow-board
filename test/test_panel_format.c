@@ -113,8 +113,43 @@ static void test_format_car(void)
     CHECK_STR(out, "--");
 }
 
+static void hours(double value, const char *want)
+{
+    char out[16];
+    panel_number_t n = number(value);
+    format_hours(&n, out, sizeof(out));
+    CHECK_STR(out, want);
+}
+
+static void test_format_hours(void)
+{
+    char out[16];
+    hours(51.7, "52 h");
+    hours(1, "1 h");
+    hours(0.75, "45 min");
+    hours(0, "0 min");
+    hours(-2, "0 min");
+    hours(99.4, "99 h");
+    hours(130, "5 days");
+    format_hours(&UNKNOWN, out, sizeof(out));
+    CHECK_STR(out, "--");
+}
+
+/* Which way the battery's power goes, with a dead band for the shunt's
+   noise around zero. */
+static void test_battery_flow(void)
+{
+    CHECK_STR(battery_flow_word(&(panel_number_t){.known = true, .value = -614}), "Draining");
+    CHECK_STR(battery_flow_word(&(panel_number_t){.known = true, .value = 1200}), "Charging");
+    CHECK_STR(battery_flow_word(&(panel_number_t){.known = true, .value = 12}), "Resting");
+    CHECK_STR(battery_flow_word(&(panel_number_t){.known = true, .value = -24}), "Resting");
+    CHECK_STR(battery_flow_word(&UNKNOWN), "Battery");
+}
+
 int main(void)
 {
+    test_format_hours();
+    test_battery_flow();
     test_format_watts();
     test_format_percent();
     test_format_degrees();

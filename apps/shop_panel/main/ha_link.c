@@ -178,8 +178,16 @@ static void run(void *argument)
     int64_t next_poll = 0;
     int64_t follow_ups[FOLLOW_UPS] = {0};
     int64_t next_show = 0;
+    bool joined = false;
     while (true) {
         int64_t now = now_ms();
+        /* Before the first reply, ask as soon as Wi-Fi comes up rather than
+           at the next 5 s turn. */
+        bool connected = board_wifi_connected();
+        if (connected && !joined && !have_state) {
+            next_poll = now;
+        }
+        joined = connected;
         int64_t due = next_poll;
         for (int i = 0; i < FOLLOW_UPS; i++) {
             if (follow_ups[i] != 0 && follow_ups[i] < due) {

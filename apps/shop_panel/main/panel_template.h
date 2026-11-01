@@ -23,7 +23,6 @@ static const char PANEL_TEMPLATE_BODY[] =
     "{\"template\":\""
     "{%- set extras = {"
     "'shop_outlook': {'dawn': 'projected_dawn_soc'},"
-    "'shed_outlook': {'dawn': 'projected_dawn_soc'},"
     "'heat_pump': {'t': 'temperature', 'cur': 'current_temperature', 'min': 'min_temp',"
     " 'max': 'max_temp', 'act': 'hvac_action'},"
     "'shop_inside': {'hum': 'humidity'}} -%}"

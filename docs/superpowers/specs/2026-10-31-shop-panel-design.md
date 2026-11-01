@@ -8,7 +8,7 @@ Marks: **(user)** means the user said or confirmed it. *(designer's call)* means
 
 The user has three boards. Two 3.5" ESP32 boards run read-only dashboards (`apps/home_dashboard`, `apps/weather_dashboard`). The new board is bigger in every way that matters: an ESP32-S3 with 8 MB of PSRAM, a 16 MB flash and a capacitive touch panel. It can carry a real graphical UI, and the user wants one that both shows and controls, matching the dark dashboard they built for Home Assistant (served at `/local/dash/` on their HA, cards with battery rings, a heat pump card, a garage card).
 
-The board lives in the shop *(playback)*: every control on it is a shop device.
+The board lives in the shop *(playback)*: every control on it is a shop device. The panel is all about the shop: the shed is off it **(user, 2026-10-31, after the first build ran on the board)**, and the shop's battery card takes the shed's place.
 
 ## The board
 
@@ -32,8 +32,7 @@ One screen, 480x272, dark, in the style of the user's HA dashboard. The mockup i
 | Area | Rect | Contents |
 |---|---|---|
 | Status bar | 0, 0, 480, 22 | Left: time and the outside temperature and conditions, `11:52 · 53° partly cloudy`. Right: a car chip, `80% · 257 mi` with a bolt while charging, then a connection dot (green when Wi-Fi and HA are fine, amber otherwise) |
-| Shop | 8, 24, 146, 118 | Title; a ring filled to the battery charge with the percent inside; `☀ 588 W · ⚡ 588 W` (solar, load); `79% at dawn` |
-| Shed | 160, 24, 146, 118 | The same, with solar and the battery's charging power |
+| Shop | 8, 24, 298, 118 | Title, with `79% at dawn` on the right in the outlook's colour; a 76 px ring filled to the battery charge with the percent inside; beside it Solar and Load in watts, then the battery's direction (`Charging`, green, or `Draining`) with its power, and the hours left to the battery's reserve floor (`52 h`) |
 | Last seen on camera | 8, 148, 298, 116 | The newest camera sighting's photo (132x82), its name large, camera and time; then `♪ Heard` and the newest bird with its time |
 | Garage door | 312, 24, 160, 56 | `Garage door`, the state large (`Closed`, `Open`, `Opening…`, `Closing…`), and an `Open`/`Close` button |
 | Door light | 312, 84, 160, 44 | Label and switch |
@@ -77,10 +76,8 @@ The board holds no entity IDs; the repo never contains any **(user, standing rul
 | `cyd_shop_solar` | Shop solar power, W | state |
 | `cyd_shop_load` | Shop load power, W | state |
 | `cyd_shop_outlook` | Shop overnight-outlook sensor | state, and attribute `projected_dawn_soc` |
-| `cyd_shed_battery` | Shed battery charge, % | state |
-| `cyd_shed_solar` | Shed solar power, W | state |
-| `cyd_shed_charging` | Shed battery power, W (positive while charging) | state |
-| `cyd_shed_outlook` | Shed overnight-outlook sensor | as for the shop |
+| `cyd_shop_battery_power` | Shop battery power, W (positive while charging; the shunt's reading) | state |
+| `cyd_shop_runtime` | Shop battery hours to its reserve floor | state |
 | `cyd_outside` | Outside temperature, °F | state |
 | `cyd_forecast` | Weather entity | state (the condition) |
 | `cyd_car_battery` | Ioniq battery level, % | state |
@@ -100,9 +97,9 @@ Every label is optional: a missing one leaves its value at `--` (or hides its co
 - A draft of the template rendered every role in about 70 ms, with a 1.5 KB reply.
 - **Heat pump:** six modes, exactly the six above. One set point in every mode: `supported_features` 425 has no temperature range, so `climate.set_temperature` takes `temperature`. 61-90°, step 1.
 - **Inside humidity** is an attribute, but HA gives it as text, `"41 %"`. Parse the leading number wherever a value could carry a unit.
-- **Door light and exhaust fan** are `switch.` entities. Use `homeassistant.toggle` anyway, so a `light.` or `fan.` entity works if the label moves *(designer's call)*.
-- **Shed charging** reads positive while charging: +1,430 W at midday.
-- **Both outlook sensors** exist with `projected_dawn_soc`; both were `OK`.
+- **Door light and exhaust fan** are `switch.` entities. Use `homeassistant.turn_on` and `turn_off` anyway, so a `light.` or `fan.` entity works if the label moves *(designer's call)*.
+- **Shop battery power** reads negative while draining: -614 W in the evening. Within 25 W of zero reads as resting.
+- **The outlook sensor** has `projected_dawn_soc`; it was `OK`.
 - **Car charging** is labelled on OpenEVSE's charging power, not the car's own charge flag, which lags behind the charger *(designer's call)*. Charging means above 50 W.
 - **Trying templates from the Mac** needs no token. Use the logged-in Chrome tab's HA session (`hass.callApi('POST', 'template', …)`), as these checks did.
 

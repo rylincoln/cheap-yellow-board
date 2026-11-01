@@ -40,6 +40,28 @@ void format_percent(const panel_number_t *n, char *out, size_t size)
     snprintf(out, size, "%ld%%", lround(n->value));
 }
 
+void format_hours(const panel_number_t *n, char *out, size_t size)
+{
+    if (!n->known) {
+        unknown(out, size);
+    } else if (n->value < 1) {
+        long minutes = n->value > 0 ? lround(n->value * 60) : 0;
+        snprintf(out, size, "%ld min", minutes);
+    } else if (n->value < 99.5) {
+        snprintf(out, size, "%ld h", lround(n->value));
+    } else {
+        snprintf(out, size, "%ld days", lround(n->value / 24));
+    }
+}
+
+const char *battery_flow_word(const panel_number_t *n)
+{
+    if (!n->known) {
+        return "Battery";
+    }
+    return n->value > BATTERY_IDLE_W ? "Charging" : n->value < -BATTERY_IDLE_W ? "Draining" : "Resting";
+}
+
 void format_degrees(const panel_number_t *n, int decimals, char *out, size_t size)
 {
     if (!n->known) {
