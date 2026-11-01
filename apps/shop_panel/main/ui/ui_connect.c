@@ -25,6 +25,8 @@ static void cancel_clicked(lv_event_t *event)
     ui_emit(UI_CLOSE_SETUP, 0);
     if (ui.have_state) {
         ui_go_home();
+    } else {
+        ui_load(UI_SCREEN_CONNECTING, c.connecting);
     }
 }
 

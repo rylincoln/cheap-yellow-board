@@ -202,13 +202,19 @@ void ui_show_panel(const panel_state_t *s, const ui_link_t *link, int64_t now_ms
         garage_arm_cancel(&ui.garage);
     }
     ui_home_refresh();
-    if (ui.screen == UI_SCREEN_CONNECTING || ui.screen == UI_SCREEN_SETUP) {
+    /* Setup stays up until its Cancel, or the restart after a save. */
+    if (ui.screen == UI_SCREEN_CONNECTING) {
         ui_load(UI_SCREEN_HOME, ui_home_screen());
     } else if (ui.screen == UI_SCREEN_HEATPUMP) {
         ui_heatpump_refresh();
     } else if (ui.screen == UI_SCREEN_SETTINGS) {
         ui_settings_refresh();
     }
+}
+
+bool ui_interruptible(void)
+{
+    return ui.screen == UI_SCREEN_HOME || ui.screen == UI_SCREEN_CONNECTING;
 }
 
 void ui_show_connecting(const char *wifi_line, const char *ha_line, bool offer_setup)

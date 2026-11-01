@@ -124,6 +124,11 @@ esp_err_t panel_setup_start(httpd_handle_t server)
     return phone_setup_start(&config);
 }
 
+void panel_setup_stop(void)
+{
+    phone_setup_stop();
+}
+
 bool panel_setup_saved(void)
 {
     return phone_setup_saved();

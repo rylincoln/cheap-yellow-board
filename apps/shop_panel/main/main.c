@@ -1,5 +1,5 @@
-/* Bring-up for the 4.3" board: the panel, touch, Wi-Fi, setup and updates,
-   before the panel UI is built on them. */
+/* The shop panel on the 4.3" board: an LVGL UI fed by Home Assistant and the
+   wildlife camera, with phone setup and updates. */
 #include <stdio.h>
 #include <string.h>
 
@@ -11,32 +11,43 @@
 #include "esp_netif.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
+#include "ha_link.h"
+#include "lvgl_port.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "panel_setup.h"
+#include "screenshot.h"
+#include "ui.h"
+#include "wildlife_link.h"
 
-#define UPDATE_BIT BIT0 /* an update wants the screen */
-#define WIFI_JOINED_BIT BIT1
-#define POLL_MS 50
+#define LEND_BIT BIT0        /* on the LVGL task: an update wants the screen */
+#define WIFI_JOINED_BIT BIT0 /* on the main task */
+#define LOOP_MS 100
+#define FIRST_FRAME_WAIT_MS 2000
 /* Long enough for the "Saved" page to reach the browser. */
 #define SAVED_RESTART_MS 2000
-#define SETUP_ROW 9 /* the button that opens setup, on the bottom row */
+#define ACTION_QUEUE_LENGTH 4
 
 static const char *TAG = "shop_panel";
 
 static char wifi_ssid[33];
 static char wifi_password[65];
-static bool home_assistant_set;
+static char ha_url[128];
+static char ha_token[256];
+static char wildlife_url[128];
 static char address[16]; /* on the board's network, once joined */
-static bool want_setup;   /* open it as soon as the push server runs */
+static bool want_setup;   /* first run: open setup once the push server runs */
 static bool setup_open;
-static char status_line[CYD_TEXT_MAX_COLUMNS + 1];
+static bool screenshot_added;
+static QueueHandle_t main_actions;
 
-static bool has_string(nvs_handle_t nvs, const char *key)
+static void load_string(nvs_handle_t nvs, const char *key, char *out, size_t size)
 {
-    size_t length = 0;
-    return nvs_get_str(nvs, key, NULL, &length) == ESP_OK && length > 1;
+    if (nvs_get_str(nvs, key, out, &size) != ESP_OK) {
+        out[0] = '\0';
+    }
 }
 
 static void load_config(void)
@@ -45,16 +56,24 @@ static void load_config(void)
     if (nvs_open(CYD_CONFIG_NAMESPACE, NVS_READONLY, &nvs) != ESP_OK) {
         return;
     }
-    size_t size = sizeof(wifi_ssid);
-    if (nvs_get_str(nvs, "wifi_ssid", wifi_ssid, &size) != ESP_OK) {
-        wifi_ssid[0] = '\0';
-    }
-    size = sizeof(wifi_password);
-    if (nvs_get_str(nvs, "wifi_pass", wifi_password, &size) != ESP_OK) {
-        wifi_password[0] = '\0';
-    }
-    home_assistant_set = has_string(nvs, "ha_url") && has_string(nvs, "ha_token");
+    load_string(nvs, "wifi_ssid", wifi_ssid, sizeof(wifi_ssid));
+    load_string(nvs, "wifi_pass", wifi_password, sizeof(wifi_password));
+    load_string(nvs, "ha_url", ha_url, sizeof(ha_url));
+    load_string(nvs, "ha_token", ha_token, sizeof(ha_token));
+    load_string(nvs, "wildlife_url", wildlife_url, sizeof(wildlife_url));
     nvs_close(nvs);
+}
+
+static void save_brightness(int percent)
+{
+    cyd_set_brightness(percent);
+    nvs_handle_t nvs;
+    if (nvs_open(CYD_CONFIG_NAMESPACE, NVS_READWRITE, &nvs) == ESP_OK) {
+        if (nvs_set_u8(nvs, CYD_CONFIG_BRIGHTNESS, (uint8_t)cyd_get_brightness()) == ESP_OK) {
+            nvs_commit(nvs);
+        }
+        nvs_close(nvs);
+    }
 }
 
 static void read_address(void)
@@ -66,52 +85,66 @@ static void read_address(void)
     }
 }
 
-static void draw_status(void)
+/* On the LVGL task, with its lock held: hand each action to whoever acts. */
+static void on_action(const ui_action_t *action)
 {
-    cyd_text_row(7, cyd_rgb(0, 200, 120), CYD_COLOR_BLACK, status_line);
-}
-
-static void draw_screen(void)
-{
-    char line[CYD_TEXT_MAX_COLUMNS + 1];
-    cyd_fill_rect(0, 0, CYD_LCD_WIDTH, CYD_LCD_HEIGHT, CYD_COLOR_BLACK);
-    cyd_text_row(0, CYD_COLOR_YELLOW, CYD_COLOR_BLACK, "SHOP PANEL BRING-UP");
-    cyd_text_row(1, CYD_COLOR_WHITE, CYD_COLOR_BLACK, cyd_board_name());
-    if (setup_open && address[0] != '\0') {
-        cyd_text_row(3, CYD_COLOR_CYAN, CYD_COLOR_BLACK, "SETUP: ON A LAPTOP OPEN");
-        snprintf(line, sizeof(line), "http://%s/", address);
-        cyd_text_row(4, CYD_COLOR_WHITE, CYD_COLOR_BLACK, line);
-        snprintf(line, sizeof(line), "or join %s", panel_setup_network_name());
-        cyd_text_row(5, CYD_COLOR_WHITE, CYD_COLOR_BLACK, line);
-    } else if (setup_open) {
-        cyd_text_row(3, CYD_COLOR_CYAN, CYD_COLOR_BLACK, "SETUP: ON A PHONE JOIN");
-        cyd_text_row(4, CYD_COLOR_WHITE, CYD_COLOR_BLACK, panel_setup_network_name());
-        snprintf(line, sizeof(line), "then open %s", panel_setup_address());
-        cyd_text_row(5, CYD_COLOR_WHITE, CYD_COLOR_BLACK, line);
-    } else if (address[0] != '\0') {
-        snprintf(line, sizeof(line), "at %s", address);
-        cyd_text_row(4, CYD_COLOR_WHITE, CYD_COLOR_BLACK, line);
-    }
-    draw_status();
-    if (!setup_open && wifi_ssid[0] != '\0') {
-        cyd_text_row(SETUP_ROW, CYD_COLOR_CYAN, CYD_COLOR_BUTTON, "tap here for setup");
+    switch (action->kind) {
+    case UI_BACKLIGHT:
+        cyd_set_backlight_level(action->value);
+        break;
+    case UI_GARAGE:
+    case UI_DOOR_LIGHT:
+    case UI_EXHAUST_FAN:
+    case UI_HVAC_MODE:
+    case UI_SETPOINT:
+        ha_link_send(action);
+        break;
+    case UI_VIEW_SIGHTING:
+        wildlife_link_view_sighting(action->value);
+        break;
+    case UI_VIEW_BIRDS:
+        wildlife_link_view_birds();
+        break;
+    case UI_BRIGHTNESS:
+    case UI_OPEN_SETUP:
+    case UI_CLOSE_SETUP:
+        /* NVS writes and Wi-Fi scans take a while: not on the UI's task. */
+        xQueueSend(main_actions, action, 0);
+        break;
     }
 }
 
-static void open_setup(httpd_handle_t server)
+static void build_ui(void)
 {
-    esp_err_t result = panel_setup_start(server);
-    if (result != ESP_OK) {
-        ESP_LOGE(TAG, "Setup failed to start: %s", esp_err_to_name(result));
-        snprintf(status_line, sizeof(status_line), "setup failed to start");
-        draw_status();
-        return;
+    ui_init(on_action, cyd_get_brightness());
+}
+
+/* cancel: offer Cancel, for setup opened from the panel rather than on a
+   first run. */
+static void open_setup(httpd_handle_t server, bool cancel)
+{
+    if (!setup_open) {
+        esp_err_t result = panel_setup_start(server);
+        if (result != ESP_OK) {
+            ESP_LOGE(TAG, "Setup failed to start: %s", esp_err_to_name(result));
+            return;
+        }
+        setup_open = true;
     }
-    setup_open = true;
-    ESP_LOGI(TAG, "Setup open on %s at %s%s%s", panel_setup_network_name(), panel_setup_address(),
-             address[0] != '\0' ? " and at " : "", address);
-    snprintf(status_line, sizeof(status_line), "waiting for setup");
-    draw_screen();
+    const char *on_network = server != NULL ? address : "";
+    ESP_LOGI(TAG, "Setup open on %s at %s%s%s", panel_setup_network_name(),
+             panel_setup_address(), on_network[0] != '\0' ? " and at " : "", on_network);
+    lvgl_port_lock();
+    ui_show_setup(panel_setup_network_name(), on_network, cancel);
+    lvgl_port_unlock();
+}
+
+static void close_setup(void)
+{
+    if (setup_open) {
+        panel_setup_stop();
+        setup_open = false;
+    }
 }
 
 static void start_network(void)
@@ -120,17 +153,37 @@ static void start_network(void)
         esp_err_t result = panel_setup_wifi_init();
         if (result != ESP_OK) {
             ESP_LOGE(TAG, "Wi-Fi failed to start: %s", esp_err_to_name(result));
-            snprintf(status_line, sizeof(status_line), "Wi-Fi failed to start");
             return;
         }
-        open_setup(NULL);
+        open_setup(NULL, false);
         return;
     }
-    /* Setup finishes on the board's own network: it opens once the board
-       has joined and the push server runs. */
-    want_setup = !home_assistant_set;
-    snprintf(status_line, sizeof(status_line), "joining %.18s", wifi_ssid);
-    board_wifi_start(wifi_ssid, wifi_password, true, xTaskGetCurrentTaskHandle(), WIFI_JOINED_BIT);
+    /* With no Home Assistant saved, setup finishes on the board's own
+       network: it opens once the board has joined and the push server runs. */
+    want_setup = ha_url[0] == '\0' || ha_token[0] == '\0';
+    board_wifi_start(wifi_ssid, wifi_password, !want_setup, xTaskGetCurrentTaskHandle(),
+                     WIFI_JOINED_BIT);
+    if (!want_setup) {
+        ESP_ERROR_CHECK(ha_link_start(ha_url, ha_token, wifi_ssid));
+    }
+    ESP_ERROR_CHECK(wildlife_link_start(wildlife_url));
+}
+
+static void handle(const ui_action_t *action)
+{
+    switch (action->kind) {
+    case UI_BRIGHTNESS:
+        save_brightness(action->value);
+        break;
+    case UI_OPEN_SETUP:
+        open_setup(cyd_update_http_server(), true);
+        break;
+    case UI_CLOSE_SETUP:
+        close_setup();
+        break;
+    default:
+        break;
+    }
 }
 
 void app_main(void)
@@ -144,54 +197,45 @@ void app_main(void)
     ESP_ERROR_CHECK(cyd_display_init());
     board_status_note_start();
     load_config();
+    main_actions = xQueueCreate(ACTION_QUEUE_LENGTH, sizeof(ui_action_t));
+    ESP_ERROR_CHECK(main_actions != NULL ? ESP_OK : ESP_ERR_NO_MEM);
 
+    ESP_ERROR_CHECK(lvgl_port_start(LEND_BIT, build_ui));
     const cyd_update_config_t update_config = {
         .label = "panel",
-        .screen_task = xTaskGetCurrentTaskHandle(),
-        .screen_bit = UPDATE_BIT,
+        .screen_task = lvgl_port_task(),
+        .screen_bit = LEND_BIT,
     };
     ESP_ERROR_CHECK(cyd_update_init(&update_config));
-    start_network();
-    draw_screen();
+    for (int waited = 0; !lvgl_port_drawn() && waited < FIRST_FRAME_WAIT_MS; waited += 10) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
     cyd_update_screen_drawn();
-    cyd_update_set_interruptible(true);
+    start_network();
 
-    QueueHandle_t taps;
-    ESP_ERROR_CHECK(cyd_touch_start(&taps));
     while (true) {
-        uint32_t events = 0;
-        xTaskNotifyWait(0, UINT32_MAX, &events, pdMS_TO_TICKS(POLL_MS));
-        if ((events & UPDATE_BIT) && cyd_update_lend_screen()) {
-            xQueueReset(taps);
-            draw_screen();
+        ui_action_t action;
+        if (xQueueReceive(main_actions, &action, pdMS_TO_TICKS(LOOP_MS)) == pdTRUE) {
+            handle(&action);
         }
-        if (events & WIFI_JOINED_BIT) {
+        uint32_t events = 0;
+        if (xTaskNotifyWait(0, UINT32_MAX, &events, 0) == pdTRUE &&
+            (events & WIFI_JOINED_BIT)) {
             read_address();
             ESP_LOGI(TAG, "Joined %s at %s", wifi_ssid, address);
-            snprintf(status_line, sizeof(status_line), "on %.23s", wifi_ssid);
-            draw_screen();
         }
-        if (want_setup && !setup_open && cyd_update_http_server() != NULL) {
+        httpd_handle_t server = cyd_update_http_server();
+        if (server != NULL && !screenshot_added) {
+            screenshot_added = screenshot_register(server) == ESP_OK;
+        }
+        if (want_setup && server != NULL) {
             want_setup = false;
-            open_setup(cyd_update_http_server());
+            open_setup(server, false);
         }
         if (setup_open && panel_setup_saved()) {
-            snprintf(status_line, sizeof(status_line), "saved; restarting");
-            draw_status();
+            ESP_LOGI(TAG, "Setup saved; restarting");
             vTaskDelay(pdMS_TO_TICKS(SAVED_RESTART_MS));
             esp_restart();
-        }
-        cyd_touch_point_t point;
-        if (xQueueReceive(taps, &point, 0) == pdTRUE) {
-            if (!setup_open && wifi_ssid[0] != '\0' &&
-                point.y >= CYD_LCD_HEIGHT - 2 * CYD_FONT_HEIGHT) {
-                want_setup = true;
-                snprintf(status_line, sizeof(status_line), "opening setup");
-                draw_status();
-            }
-            char line[CYD_TEXT_MAX_COLUMNS + 1];
-            snprintf(line, sizeof(line), "tap %d,%d", point.x, point.y);
-            cyd_text_row(8, CYD_COLOR_WHITE, CYD_COLOR_BLACK, line);
         }
     }
 }

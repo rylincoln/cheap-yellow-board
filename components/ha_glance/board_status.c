@@ -106,6 +106,17 @@ void board_status_set_ha(const char *format, ...)
     va_end(arguments);
 }
 
+void board_status_lines(char *wifi, size_t wifi_size, char *ha, size_t ha_size)
+{
+    char wifi_copy[STATUS_SIZE], ha_copy[STATUS_SIZE];
+    portENTER_CRITICAL(&status_lock);
+    memcpy(wifi_copy, wifi_status, sizeof(wifi_copy));
+    memcpy(ha_copy, ha_status, sizeof(ha_copy));
+    portEXIT_CRITICAL(&status_lock);
+    snprintf(wifi, wifi_size, "%s", wifi_copy);
+    snprintf(ha, ha_size, "%s", ha_copy);
+}
+
 bool board_status_changed(void)
 {
     return status_changes != shown_status_changes;

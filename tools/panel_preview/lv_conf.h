@@ -12,7 +12,7 @@
 #define LV_USE_LOG 1
 #define LV_LOG_LEVEL LV_LOG_LEVEL_WARN
 #define LV_LOG_PRINTF 1
-#define LV_USE_TJPGD 1
+#define LV_USE_TJPGD 0
 #define LV_USE_QRCODE 1
 #define LV_USE_SNAPSHOT 1
 #define LV_THEME_DEFAULT_DARK 1

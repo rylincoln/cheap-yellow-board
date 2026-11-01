@@ -20,14 +20,15 @@ typedef struct {
 } ha_reply_t;
 
 /* Appends the body of a 200 reply to the caller's fixed buffer, and notes a
-   reply that doesn't fit rather than cutting it short. */
+   reply that doesn't fit rather than cutting it short. A request without a
+   buffer ignores the body. */
 static esp_err_t ha_event_handler(esp_http_client_event_t *event)
 {
-    if (event->event_id != HTTP_EVENT_ON_DATA || event->data_len <= 0 ||
+    ha_reply_t *reply = event->user_data;
+    if (event->event_id != HTTP_EVENT_ON_DATA || event->data_len <= 0 || reply->data == NULL ||
         esp_http_client_get_status_code(event->client) != 200) {
         return ESP_OK;
     }
-    ha_reply_t *reply = event->user_data;
     size_t chunk_length = (size_t)event->data_len;
     if (reply->overflow || chunk_length > reply->capacity - 1 - reply->length) {
         reply->overflow = true;
@@ -38,17 +39,20 @@ static esp_err_t ha_event_handler(esp_http_client_event_t *event)
     return ESP_OK;
 }
 
-esp_err_t ha_fetch(const char *base_url, const char *token, const char *body, char *reply,
-                   size_t capacity, int *http_status)
+/* POSTs body as JSON to {base_url}{path}; reply may be NULL. */
+static esp_err_t ha_post(const char *base_url, const char *token, const char *path,
+                         const char *body, char *reply, size_t capacity, int *http_status)
 {
     *http_status = 0;
-    if (capacity == 0) {
-        return ESP_ERR_INVALID_SIZE;
+    if (reply != NULL) {
+        if (capacity == 0) {
+            return ESP_ERR_INVALID_SIZE;
+        }
+        reply[0] = '\0';
     }
-    reply[0] = '\0';
     char url[192];
     char authorization[288];
-    if (snprintf(url, sizeof(url), "%s/api/template", base_url) >= (int)sizeof(url) ||
+    if (snprintf(url, sizeof(url), "%s%s", base_url, path) >= (int)sizeof(url) ||
         snprintf(authorization, sizeof(authorization), "Bearer %s", token) >=
             (int)sizeof(authorization)) {
         return ESP_ERR_INVALID_SIZE;
@@ -85,7 +89,9 @@ esp_err_t ha_fetch(const char *base_url, const char *token, const char *body, ch
     esp_http_client_cleanup(client);
 
     *http_status = status > 0 ? status : 0;
-    reply[buffer.length] = '\0';
+    if (reply != NULL) {
+        reply[buffer.length] = '\0';
+    }
     if (buffer.overflow) {
         result = ESP_ERR_INVALID_SIZE;
     } else if (*http_status != 0 && *http_status != 200) {
@@ -94,10 +100,28 @@ esp_err_t ha_fetch(const char *base_url, const char *token, const char *body, ch
         result = ESP_ERR_INVALID_RESPONSE;
     }
     if (result == ESP_OK) {
-        ESP_LOGI(TAG, "POST /api/template: HTTP 200, %u bytes", (unsigned)buffer.length);
+        ESP_LOGI(TAG, "POST %s: HTTP 200, %u bytes", path, (unsigned)buffer.length);
     } else {
-        ESP_LOGE(TAG, "POST /api/template: HTTP %d, %u bytes, %s", *http_status,
+        ESP_LOGE(TAG, "POST %s: HTTP %d, %u bytes, %s", path, *http_status,
                  (unsigned)buffer.length, esp_err_to_name(result));
     }
     return result;
+}
+
+esp_err_t ha_fetch(const char *base_url, const char *token, const char *body, char *reply,
+                   size_t capacity, int *http_status)
+{
+    return ha_post(base_url, token, "/api/template", body, reply, capacity, http_status);
+}
+
+esp_err_t ha_call_service(const char *base_url, const char *token, const char *domain,
+                          const char *service, const char *body_json, int *http_status)
+{
+    char path[96];
+    if (snprintf(path, sizeof(path), "/api/services/%s/%s", domain, service) >=
+        (int)sizeof(path)) {
+        *http_status = 0;
+        return ESP_ERR_INVALID_SIZE;
+    }
+    return ha_post(base_url, token, path, body_json, NULL, 0, http_status);
 }

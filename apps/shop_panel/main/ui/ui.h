@@ -1,6 +1,6 @@
-/* The shop panel's screens, in LVGL. Only the LVGL task calls these. The UI
-   never waits on the network: it shows what it is given and reports taps as
-   actions. */
+/* The shop panel's screens, in LVGL. Call these on the LVGL task or with
+   lvgl_port_lock held. The UI never waits on the network: it shows what it
+   is given and reports taps as actions. */
 #pragma once
 
 #include <stdbool.h>
@@ -44,6 +44,9 @@ void ui_init(ui_action_fn on_action, int brightness);
 
 /* The home screen, refreshed in place; loads it if another screen shows. */
 void ui_show_panel(const panel_state_t *s, const ui_link_t *link, int64_t now_ms);
+/* True on the home and connecting screens, where an update may take the
+   screen without interrupting anything. */
+bool ui_interruptible(void);
 void ui_show_connecting(const char *wifi_line, const char *ha_line, bool offer_setup);
 /* The access point to join, as a QR code, and the page's address on the
    board's own network ("" before it has joined one). cancel offers a

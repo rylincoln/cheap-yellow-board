@@ -18,6 +18,9 @@ esp_err_t panel_setup_wifi_init(void);
    push server as server, the page also answers on the board's network. */
 esp_err_t panel_setup_start(httpd_handle_t server);
 
+/* Takes the page off the push server and stops the access point. */
+void panel_setup_stop(void);
+
 /* True once a phone has saved; the board then restarts to join. */
 bool panel_setup_saved(void);
 
