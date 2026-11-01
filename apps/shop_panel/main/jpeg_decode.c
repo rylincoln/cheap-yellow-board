@@ -12,9 +12,10 @@
 
 /* The ROM decoder's work area for its tables and one MCU. */
 #define WORK_SIZE 3100
-/* A long decode lets the idle task run this often, so the watchdog stays
-   fed: a 4K photo takes over a second. */
-#define YIELD_US 20000
+/* A long decode lets the idle task run this often, so the watchdog (5 s)
+   stays fed: a camera frame takes seconds. Each pause costs a tick (10 ms),
+   so not much more often. */
+#define YIELD_US 250000
 
 static const char *TAG = "jpeg_decode";
 
