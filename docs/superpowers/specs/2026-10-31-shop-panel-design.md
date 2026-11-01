@@ -82,7 +82,7 @@ The board holds no entity IDs; the repo never contains any **(user, standing rul
 | `cyd_forecast` | Weather entity | state (the condition) |
 | `cyd_car_battery` | Ioniq battery level, % | state |
 | `cyd_car_range` | Ioniq range, mi | state |
-| `cyd_car_charging` | Ioniq charging binary sensor | state |
+| `cyd_car_charging` | Ioniq charger power, W (charging above 50 W; see below) | state |
 | `cyd_garage_door` | Garage door cover | state |
 | `cyd_garage_obstruction` | Garage obstruction binary sensor | state |
 | `cyd_door_light` | Door light switch | state |
@@ -93,7 +93,7 @@ The board holds no entity IDs; the repo never contains any **(user, standing rul
 Every label is optional: a missing one leaves its value at `--` (or hides its control), and the settings sheet lists the labels HA has no entity for. If a label is on several entities, the first is used.
 
 **Set up and checked in HA on 2026-10-31** (the user allowed changes to HA that break nothing):
-- All 19 labels exist, named `CYD <role>` with a description, and each is on one entity. The mapping lives only in HA. HA is 2026.10.4, so `label_entities()` and label targets work. Its time zone is America/Denver and its units °F.
+- All 17 labels exist, named `CYD <role>` with a description, and each is on one entity (19 until the shed roles left, the same day). The mapping lives only in HA. HA is 2026.10.4, so `label_entities()` and label targets work. Its time zone is America/Denver and its units °F.
 - A draft of the template rendered every role in about 70 ms, with a 1.5 KB reply.
 - **Heat pump:** six modes, exactly the six above. One set point in every mode: `supported_features` 425 has no temperature range, so `climate.set_temperature` takes `temperature`. 61-90°, step 1.
 - **Inside humidity** is an attribute, but HA gives it as text, `"41 %"`. Parse the leading number wherever a value could carry a unit.
@@ -105,11 +105,13 @@ Every label is optional: a missing one leaves its value at `--` (or hides its co
 
 Readings: one `POST /api/template` every 5 s *(designer's call)*, whose template looks each label up with `label_entities()` and returns one JSON object with every value, each reading's `last_reported` age, `sun.sun`'s state, and HA's `now()` for the clock. The board has no time-zone setting; it keeps the clock ticking between replies. `/api/template` needs an admin user's token, which the 3.5" dashboards already use.
 
-Controls: `POST /api/services/<domain>/<service>` with the label as the target (`{"label_id": "cyd_door_light"}`) or the entity ID the template returned; the builder picks. Services: `switch.toggle`, `cover.open_cover`/`close_cover`, `climate.set_hvac_mode`, `climate.set_temperature`. After any control, the board asks for readings again at 0.5, 1.5 and 3 s, then returns to every 5 s.
+Controls: `POST /api/services/<domain>/<service>` with the label as the target (`{"label_id": "cyd_door_light"}`) or the entity ID the template returned; the builder picks. Services: `homeassistant.turn_on`/`turn_off`, `cover.open_cover`/`close_cover`, `climate.set_hvac_mode`, `climate.set_temperature`. After any control, the board asks for readings again at 0.5, 1.5 and 3 s, then returns to every 5 s.
 
 ### Wildlife camera
 
 The gallery at NVS `wildlife_url` (repo `~/repos/wildlife-cam`): `GET /frame/wildlife` every 30 s *(designer's call)* returns `sighting`, `sightings` (up to 12, each with `label`, `camera`, `time`, `confidence`, `thumb_url`, `image_url`) and `birds` (each with `label`, `time`, `confidence`, `photo_url`). Images are JPEGs. Measure the size of `image_url` captures early; if the full image takes more than about 2 s to fetch and decode, scale it down while decoding, or stay on the thumbnail.
+
+Measured on the board, 2026-10-31: the camera's photos are 3840x2160 JPEGs of 1.4 to 2.6 MB. One takes 2 to 3.5 s to fetch and about 5 s to decode at 1/8, the only scale at which the decoder skips its inverse transform. So the viewer shows the gallery's 320x180 thumbnail, scaled to the screen, within half a second, and swaps in the photo about 8 s later.
 
 ## Setup
 
@@ -128,7 +130,6 @@ The board takes its first push key over the LAN, as the user chose for the 3.5" 
 - **Wrong-chip images are refused before anything is erased** *(designer's call)*. Pushes, GitHub installs and the launcher's downloads read the image header's chip ID from the first bytes. If it isn't this chip, they refuse with a clear message and leave every slot as it was. This guards against a 3.5" dashboard pushed to this board, and the reverse.
 - **A launcher pushed to this board** is refused: the reply says it has no launcher.
 - **Release order.** One merge carries the launcher's chip filter, the chip check and the first `shop_panel` release. A 3.5" board still running the old launcher could list `shop_panel` until it updates its launcher, which it does at its next network-up or hourly check. Only the user would tap it there, so this window is accepted *(designer's call)*.
-- **Night brightness** goes below the slider's 20% floor (`CYD_BRIGHTNESS_MIN`) through a separate dimming call. The slider's range doesn't change *(designer's call)*.
 
 ## How it is built
 

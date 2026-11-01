@@ -6,8 +6,9 @@
 # so the board doesn't see a newer commit time on identical code. The notes
 # carry the commit and its time, which the board reads to decide whether to
 # install; for an existing release the asset is uploaded before the notes
-# change, so the board never pairs new notes with an old asset. Other
-# branches and pull requests only build.
+# change, so the board never pairs new notes with an old asset. The notes
+# also name the chip, so the launcher on an ESP32 doesn't offer an ESP32-S3
+# image. Other branches and pull requests only build.
 name: Build
 
 on:
@@ -80,10 +81,22 @@ jobs:
         env:
           PROJECT: ${{ matrix.project }}
         run: |
-          # The launcher lives in the factory partition, apps in a slot.
-          if [ "$PROJECT" = launcher ]; then limit=1310720; else limit=1376256; fi
-          size=$(stat -c %s build/esp32dev/firmware.bin)
-          echo "firmware.bin is $size bytes; its partition holds $limit"
+          # The size column of a partition table's row, as written (hex).
+          part_size() { awk -F, -v name="$2" '{ gsub(/[ \t]/, "") } $1 == name { print $5 }' "$1"; }
+          # The launcher lives in factory. An app lives in a slot: its own
+          # table's ota_0 if it has one (the 4.3" board has no launcher),
+          # else the launcher's.
+          if [ "$PROJECT" = launcher ]; then
+            hex=$(part_size launcher/partitions.csv factory)
+          else
+            hex=$(part_size "apps/$PROJECT/partitions.csv" ota_0)
+            [ -n "$hex" ] || hex=$(part_size launcher/partitions.csv ota_0)
+          fi
+          test -n "$hex"
+          limit=$((hex))
+          fw=$(ls build/*/firmware.bin)
+          size=$(stat -c %s "$fw")
+          echo "$fw is $size bytes; its partition holds $limit"
           test "$size" -le "$limit"
 
       - name: Publish firmware.bin
@@ -93,7 +106,9 @@ jobs:
           TAG: ${{ matrix.project }}
         run: |
           if [ "$TAG" = launcher ]; then DIR=launcher; else DIR="apps/$TAG"; fi
-          cp build/esp32dev/firmware.bin firmware.bin
+          cp "$(ls build/*/firmware.bin)" firmware.bin
+          chip=$(sed -n 's/^CONFIG_IDF_TARGET="\(.*\)"$/\1/p' "$DIR/sdkconfig.defaults")
+          test -n "$chip"
           if gh release view "$TAG" >/dev/null 2>&1; then
             prev=$(gh release view "$TAG" --json body --jq .body | sed -n 's/^commit: //p')
             if [ -n "$prev" ] && git cat-file -e "$prev^{commit}" 2>/dev/null &&
@@ -105,8 +120,8 @@ jobs:
           else
             exists=
           fi
-          notes=$(printf 'Boot image for %s, built from %s.\n\ncommit: %s\ncommit-time: %s\n' \
-            "$DIR" "${GITHUB_SHA::7}" "$GITHUB_SHA" "$(git log -1 --format=%ct)")
+          notes=$(printf 'Boot image for %s, built from %s.\n\ncommit: %s\ncommit-time: %s\nchip: %s\n' \
+            "$DIR" "${GITHUB_SHA::7}" "$GITHUB_SHA" "$(git log -1 --format=%ct)" "$chip")
           if [ -n "$exists" ]; then
             gh release upload "$TAG" firmware.bin --clobber
             gh release edit "$TAG" --notes "$notes"

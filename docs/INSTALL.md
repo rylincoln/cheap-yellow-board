@@ -6,7 +6,7 @@ How to set up a PC from scratch to build every application in this repository, f
 
 | You need | Required? | Why |
 |---|---|---|
-| A **CYD board** (2.8" ESP32-2432S028R or 3.5" ESP32-3248S035R) and a USB data cable | Yes | The hardware. It shows up as a USB serial port. |
+| A **CYD board** (2.8" ESP32-2432S028R or 3.5" ESP32-3248S035R, or the 4.3" ESP32-S3 ESP32-4827S043C for the shop panel) and a USB data cable | Yes | The hardware. It shows up as a USB serial port. |
 | **USB-serial driver** (CH340) | Usually | Windows needs it to see the board's COM port. Some boards use a CP2102 instead. |
 | **Git** | Yes | To get the source. |
 | **PlatformIO Core** (`pio`) | Yes | Builds everything. It downloads ESP-IDF, the compiler and esptool itself. |
@@ -81,10 +81,13 @@ The layout:
 | `tools/` | `cyd_push.py`, which `pio run -t upload` uses to push a build over the network | No |
 | `apps/home_dashboard/` | Home Assistant readings, with the latest bird on a tap | Yes |
 | `apps/weather_dashboard/` | Outside temperature, rain and a shed battery from Home Assistant, with the latest bird on a tap | Yes |
+| `apps/shop_panel/` | The 4.3" ESP32-S3 board's shop dashboard and controls, drawn with LVGL; runs without the launcher | Yes, for ESP32-S3 boards only |
 | `components/ha_glance/`, `components/wildlife/` | Home Assistant readings and tiles, the status page and Wi-Fi join, and birds on tap, shared by both dashboards | Built into each dashboard |
 | `components/cyd_update/` | Pushes from the Mac and update checks against GitHub releases | Built into every app |
 | `components/json_scan/` | A small JSON reader for the release list and the wildlife camera's reply | Built in where needed |
-| `components/cyd_display/` | Shared display and touch driver, with board detection | Built into every project |
+| `components/cyd_display/` | Shared display and touch driver, with board detection, and the 4.3" board's RGB panel | Built into every project |
+| `components/phone_setup/` | The phone setup access point and page | Built into the launcher and the shop panel |
+| `tools/panel_preview/` | Renders the shop panel's screens on a computer, into PNG files | No |
 | `docs/` | This guide | No |
 
 `launcher/` and each folder under `apps/` is a complete PlatformIO project. They all build the one shared driver, through `EXTRA_COMPONENT_DIRS` in their `CMakeLists.txt`.
@@ -218,15 +221,35 @@ To put a locally built app into a slot without GitHub or the network, write its 
 
 Flash the launcher over USB as above and let it join your Wi-Fi network. Settings are per board, so a second board needs its own. Once it has joined, the launcher's bottom row shows its IP address (it takes turns with other messages every 2.5 seconds; tap it to skip ahead). Tap `PHONE SETUP`, then open `http://` and that address from a laptop on the same network and fill in the Home Assistant and sensor settings. If the laptop can't reach the board that way, join the `CYD-Setup-XXXX` network instead and browse to `192.168.4.1`. Save, then install the app from the launcher's list, or push it from its folder with the second board's address: `CYD_HOST=cyd-xxxx.local pio run -t upload` (the board announces `cyd-xxxx.local`, xxxx the last four hex digits of its MAC address). A board installs whatever app is pushed to it, and `tools/cyd_push.py` otherwise sends to the host in `CYD_HOST` or `~/.config/cyd/host`, so name the board on every push when you have two.
 
+### The 4.3" board
+
+The ESP32-4827S043C (ESP32-S3) runs `apps/shop_panel` alone: the stock ESP-IDF bootloader, with rollback, and two 4 MB app slots, without the launcher. Its [README](../apps/shop_panel/README.md) describes the screen. Build it as in section 6 from `apps/shop_panel`, then flash it over USB once. The S3's bootloader goes at `0x0`, not `0x1000`:
+
+```powershell
+$S = "$env:USERPROFILE\.platformio\cyd-shop-panel-build\esp32s3"
+& $py $esptool --chip esp32s3 -p COM11 erase_flash
+& $py $esptool --chip esp32s3 -p COM11 -b 460800 write_flash `
+    0x0 "$S\bootloader.bin" 0x8000 "$S\partitions.bin" `
+    0xf000 "$S\ota_data_initial.bin" 0x20000 "$S\firmware.bin"
+```
+
+The slots are `ota_0` at `0x20000` and `ota_1` at `0x420000`.
+
+**Phone setup.** With no Wi-Fi saved, the board starts phone setup by itself and shows a QR code that joins its `CYD-Setup-XXXX` network. The page takes the Wi-Fi network, the Home Assistant address and an admin user's token (as in section 5), the `Wildlife camera server` and the update key. Saving restarts the board. To change them later, hold the status bar for a second and tap `Set up Wi-Fi and Home Assistant`.
+
+**Labels, not sensor IDs.** The panel finds its entities by Home Assistant labels named `cyd_<role>`, such as `cyd_shop_battery` and `cyd_garage_door`. Create each label in Home Assistant (Settings → Labels) and put it on the entity that fills the role. The README lists all 17 roles. A missing label leaves its reading at `--`, and the settings sheet lists the missing ones. Labels need Home Assistant 2024.4 or newer.
+
+**Pushes** work as above, from `apps/shop_panel`, with the board named: `CYD_HOST=cyd-xxxx.local pio run -t upload`, where `xxxx` is the last four hex digits of the board's MAC address; the settings sheet shows its name and IP address. It refuses a launcher image (`no launcher here`) and an image built for the other chip, so a 3.5" dashboard pushed to it by mistake changes nothing. Pushing the shop panel to a 3.5" board is refused the same way. It checks GitHub for its own `shop_panel` release, not the launcher's.
+
 ### Updates from GitHub
 
 With a network up, the running app checks the `launcher` release and the release for its own project when the network comes up and then every hour, at least 5 minutes apart. A release installs by itself when its notes' commit time is above 0 and above the image's floor, the commit time already installed or seen. After an install the floor is the release's commit time, so a release that then fails its good start isn't tried again. A Mac push or a USB flash also sets the floor, to its own commit time or the last release commit time the board has seen, whichever is later, so an older release never replaces a newer local build. A release published since the board's last check isn't counted yet, so a push from a checkout behind the latest release can be replaced at the next hourly check. The floor never blocks a Mac push.
 
 ## 8. Publish a new or changed application
 
-Push to `main`. The repository's one workflow, `.github/workflows/build.yml`, builds the launcher and every folder under `apps/` on GitHub Actions, on every push and pull request. On `main` it also uploads each image as `firmware.bin` to the release tagged `launcher` or with the app's folder name, creating the release the first time. An image whose folder, `components/` and `tools/cyd_version.cmake` are unchanged since the commit in its release notes isn't republished, so the board never sees a newer commit time on identical code. The notes end with two lines the board reads: `commit: <sha>` and `commit-time: <seconds>`. Boards pick up the new build by themselves within the hour, or the launcher lists it as an update.
+Push to `main`. The repository's one workflow, `.github/workflows/build.yml`, builds the launcher and every folder under `apps/` on GitHub Actions, on every push and pull request. On `main` it also uploads each image as `firmware.bin` to the release tagged `launcher` or with the app's folder name, creating the release the first time. An image whose folder, `components/` and `tools/cyd_version.cmake` are unchanged since the commit in its release notes isn't republished, so the board never sees a newer commit time on identical code. The notes end with three lines the boards read: `commit: <sha>`, `commit-time: <seconds>` and `chip: <target>`, the `CONFIG_IDF_TARGET` in the project's `sdkconfig.defaults`. The launcher on an ESP32 lists only releases for `esp32`, counting notes without a `chip:` line as `esp32`, and checks the image's first bytes before it erases a slot. Boards pick up the new build by themselves within the hour, or the launcher lists it as an update.
 
-To add a new application, copy an existing app folder (for example `apps/home_dashboard`), set `project(...)` in its `CMakeLists.txt` to the new folder name and change `build_dir` in `platformio.ini`, write the app in `main/`, and push. The workflow picks up the new folder by itself. The project name must match the folder name, or the launcher treats a downloaded copy as flashed over USB. Include `cyd_update` as described in section 7. Boot images must stay under 1.31 MB, the slot size, and must never contain credentials, because their binaries are public.
+To add a new application, copy an existing app folder (for example `apps/home_dashboard`), set `project(...)` in its `CMakeLists.txt` to the new folder name and change `build_dir` in `platformio.ini`, write the app in `main/`, and push. The workflow picks up the new folder by itself. The project name must match the folder name, or the launcher treats a downloaded copy as flashed over USB. Include `cyd_update` as described in section 7. Boot images for the launcher's boards must stay under 1.31 MB, the slot size; the workflow takes each project's limit from the `partitions.csv` it lives in, so the shop panel's is its own 4 MB slot. No image may contain credentials, because their binaries are public.
 
 The workflow needs the repository's Actions to have **read and write** permission for contents, so it can create releases. It asks for this with `permissions: contents: write`.
 
@@ -238,7 +261,8 @@ The workflow needs the repository's Actions to have **read and write** permissio
 | esptool: `The chip stopped responding` | Retry at a lower baud rate, such as `-b 115200`. Use a short, good USB cable. |
 | esptool can't open the port | Close any serial monitor, or other program, using the COM port. |
 | A `sdkconfig.defaults` change has no effect | Delete `sdkconfig.esp32dev` and rebuild. |
-| CI build fails on size | The workflow checks each app's `firmware.bin` against a launcher slot, 1,376,256 bytes, and the launcher's against the factory partition, 1,310,720 bytes. Make the image smaller. |
+| CI build fails on size | The workflow checks each app's `firmware.bin` against its slot: the `ota_0` size in the app's own `partitions.csv` if it has one (the shop panel's 4,194,304 bytes), else a launcher slot, 1,376,256 bytes. The launcher's is checked against the factory partition, 1,310,720 bytes. Make the image smaller. |
+| The launcher says `DOWNLOAD FAILED` and `wrong chip` | The release's image is for another chip, though its notes didn't say so. The slot is as it was. |
 | `pio run -t upload` prints `busy <seconds>` | The board is installing, or is inside the 60 second window after a new build starts. The script waits and retries three times; run it again after that. |
 | `wrong key or expired challenge` | The key on the board differs from `~/.config/cyd/update_key`, or the challenge was used up before the push arrived: something else asked the board for a challenge or pushed in between, or more than 60 seconds passed between the script's challenge request and its push. Retry; if it fails again, enter the Mac's key on the phone setup page's Updates field. |
 | `no board address` | Set `CYD_HOST` or fill `~/.config/cyd/host`. |
