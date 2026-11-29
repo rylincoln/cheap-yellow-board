@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 20 px
  * Bpp: 4
- * Opts: --font build/fonts/inter/extras/ttf/Inter-SemiBold.ttf -r 0x20-0x7E,0xB0,0xB7,0x2026,0x2212,0x2039,0x203A --size 20 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name inter_semibold_20 -o apps/shop_panel/main/fonts/inter_semibold_20.c
+ * Opts: --font build/fonts/inter/extras/ttf/Inter-SemiBold.ttf -r 0x20-0x7E,0xB0,0xB7,0x2026,0x2212,0x2039,0x203A --size 20 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name inter_semibold_20 -o apps/parents_panel/main/fonts/inter_semibold_20.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

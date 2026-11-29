@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 12 px
  * Bpp: 4
- * Opts: --font build/fonts/inter/extras/ttf/Inter-Regular.ttf -r 0x20-0x7E,0xB0,0xB7,0x2026,0x2212,0x2039,0x203A --size 12 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name inter_12 -o apps/shop_panel/main/fonts/inter_12.c
+ * Opts: --font build/fonts/inter/extras/ttf/Inter-Regular.ttf -r 0x20-0x7E,0xB0,0xB7,0x2026,0x2212,0x2039,0x203A --size 12 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name inter_12 -o apps/parents_panel/main/fonts/inter_12.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
