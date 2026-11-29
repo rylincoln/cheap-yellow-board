@@ -6,7 +6,7 @@ Marks: **(user)** means the user said or confirmed it. *(designer's call)* means
 
 ## Why
 
-The parents' house runs on its own EG4 SNA-US 15K inverter and battery. It is **off-grid**: the inverter reports no grid and no generator, and it cuts the house's power when the battery falls to its off-grid cut-off, 15% today (checked in HA, 2026-11-29). The system is new: HA added it on 2026-11-29 through the `eg4_web_monitor` integration in cloud mode, and it has 6.4 kWh of lifetime use.
+The parents' house runs on its own EG4 SNA-US 15K inverter and battery, and is entirely on it, so no loads are moving between it and the shed **(user, 2026-11-29)**. It is **off-grid**: the inverter reports no grid and no generator, and it cuts the house's power when the battery falls to its off-grid cut-off, 15% today (checked in HA, 2026-11-29). The system is new: HA added it on 2026-11-29 through the `eg4_web_monitor` integration in cloud mode, and it has 6.4 kWh of lifetime use.
 
 So the parents' real question is "will the lights stay on tonight?". They want to see, in this order: battery charge, solar coming in, what the house is using, and a forecast of whether the battery makes it through the night, one that learns the system over time **(user)**. Both parents are over 70 **(user)**, so the screen has to make sense at a glance without anyone explaining it.
 
