@@ -47,6 +47,8 @@ build/host-tests/panel_model
 cc -std=c11 -Wall -Wextra -Werror -I$P test/test_panel_status.c $P/panel_status.c -o build/host-tests/panel_status
 build/host-tests/panel_status
 cc -std=c11 -Wall -Wextra -Werror -I$P test/test_panel_format.c $P/panel_format.c -lm -o build/host-tests/panel_format
+cc -std=c11 -Wall -Wextra -Werror -I$P test/test_panel_view.c $P/panel_view.c $P/panel_status.c -lm -o build/host-tests/panel_view
+build/host-tests/panel_view
 build/host-tests/panel_format
 cc -std=c11 -Wall -Wextra -Werror -I$P test/test_panel_logic.c $P/panel_logic.c -o build/host-tests/panel_logic
 build/host-tests/panel_logic
