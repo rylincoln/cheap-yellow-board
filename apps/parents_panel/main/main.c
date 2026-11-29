@@ -30,7 +30,7 @@
 #define SAVED_RESTART_MS 2000
 #define ACTION_QUEUE_LENGTH 4
 
-static const char *TAG = "shop_panel";
+static const char *TAG = "parents_panel";
 
 static char wifi_ssid[33];
 static char wifi_password[65];

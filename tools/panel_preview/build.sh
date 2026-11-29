@@ -1,16 +1,16 @@
 #!/bin/sh
 # Renders the shop panel's screens on the Mac, with the UI's own code and
 # LVGL, into build/panel-preview/<scene>.png. LVGL comes from the shop
-# panel's managed components: run `pio run` in apps/shop_panel once first.
+# panel's managed components: run `pio run` in apps/parents_panel once first.
 #   sh tools/panel_preview/build.sh            every scene
 #   sh tools/panel_preview/build.sh home       one
 set -e
 cd "$(dirname "$0")/../.."
-LVGL=apps/shop_panel/managed_components/lvgl__lvgl
-MAIN=apps/shop_panel/main
+LVGL=apps/parents_panel/managed_components/lvgl__lvgl
+MAIN=apps/parents_panel/main
 OUT=build/panel-preview
 if [ ! -d "$LVGL/src" ]; then
-    echo "No LVGL at $LVGL: run pio run in apps/shop_panel once." >&2
+    echo "No LVGL at $LVGL: run pio run in apps/parents_panel once." >&2
     exit 1
 fi
 mkdir -p "$OUT/lvgl"

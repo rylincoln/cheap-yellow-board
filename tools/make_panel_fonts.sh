@@ -1,5 +1,5 @@
 #!/bin/sh
-# Regenerates the shop panel's LVGL fonts in apps/shop_panel/main/fonts/:
+# Regenerates the shop panel's LVGL fonts in apps/parents_panel/main/fonts/:
 # Inter 4.1 (regular and semibold, Inter Display for the large numerals)
 # and the Lucide icons the panel uses, from lucide-static 0.460.0.
 #
@@ -11,7 +11,7 @@ set -e
 cd "$(dirname "$0")/.."
 
 SRC=build/fonts
-OUT=apps/shop_panel/main/fonts
+OUT=apps/parents_panel/main/fonts
 INTER_URL=https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
 LUCIDE_URL=https://registry.npmjs.org/lucide-static/-/lucide-static-0.460.0.tgz
 # Printable ASCII, degree, middle dot, ellipsis, minus, single angle quotes.
