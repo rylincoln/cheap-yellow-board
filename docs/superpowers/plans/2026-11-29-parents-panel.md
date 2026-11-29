@@ -55,7 +55,7 @@
   | `cyd_parents_solar` | the 15K's PV total power |
   | `cyd_parents_load` | the 15K's total load power |
   | `cyd_parents_battery_power` | the 15K's battery power |
-  | `cyd_parents_outlook` | `sensor.parents_overnight_outlook` |
+  | `cyd_parents_outlook` | the parents' overnight outlook (the HA template sensor added 2026-11-29) |
   | `cyd_parents_cloud` | the 15K's cloud status |
 
   Verify: `{{ label_entities('cyd_parents_battery') }}` and the rest each render a one-item list.
