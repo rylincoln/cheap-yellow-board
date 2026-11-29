@@ -34,14 +34,14 @@ static lv_obj_t *button(lv_obj_t *parent, const char *text, lv_event_cb_t on_cli
 {
     lv_obj_t *b = ui_box(parent);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(b, LV_SIZE_CONTENT, 40);
-    lv_obj_set_style_pad_hor(b, 22, 0);
+    lv_obj_set_size(b, LV_SIZE_CONTENT, 48);
+    lv_obj_set_style_pad_hor(b, 26, 0);
     lv_obj_set_style_radius(b, 8, 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(UI_TRACK), 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(UI_IDLE), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_add_event_cb(b, on_click, LV_EVENT_CLICKED, NULL);
-    lv_obj_center(ui_label(b, &ui_font_14, UI_TEXT, text));
+    lv_obj_center(ui_label(b, &ui_font_semibold_22, UI_TEXT, text));
     return b;
 }
 
@@ -49,7 +49,7 @@ static void create_connecting(void)
 {
     c.connecting = ui_screen();
     lv_obj_t *column = ui_box(c.connecting);
-    lv_obj_set_size(column, 360, LV_SIZE_CONTENT);
+    lv_obj_set_size(column, 440, LV_SIZE_CONTENT);
     lv_obj_center(column);
     lv_obj_set_flex_flow(column, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(column, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -64,10 +64,11 @@ static void create_connecting(void)
     lv_obj_set_style_arc_rounded(c.spinner, true, LV_PART_INDICATOR);
     lv_obj_set_style_margin_bottom(c.spinner, 18, 0);
 
-    lv_obj_t *title = ui_label(column, &ui_font_semibold_20, UI_TEXT, "Shop panel");
-    lv_obj_set_style_margin_bottom(title, 8, 0);
-    c.wifi_line = ui_label(column, &ui_font_14, UI_TEXT, "");
-    c.ha_line = ui_label(column, &ui_font_14, UI_SECONDARY, "");
+    /* The parents may see this one, so it reads at their sizes. */
+    lv_obj_t *title = ui_label(column, &ui_font_semibold_30, UI_TEXT, "House power");
+    lv_obj_set_style_margin_bottom(title, 10, 0);
+    c.wifi_line = ui_label(column, &ui_font_semibold_22, UI_TEXT, "");
+    c.ha_line = ui_label(column, &ui_font_semibold_22, UI_GREY_TEXT, "");
     c.setup_button = button(column, "Set up", setup_clicked);
     lv_obj_set_style_margin_top(c.setup_button, 18, 0);
 }

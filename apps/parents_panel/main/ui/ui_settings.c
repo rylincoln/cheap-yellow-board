@@ -1,4 +1,4 @@
-/* The settings sheet, from a long press on the status bar: brightness,
+/* The settings sheet, from a 2-second hold on the forecast band: brightness,
    setup, and the board's facts. */
 #include <stdio.h>
 #include <string.h>

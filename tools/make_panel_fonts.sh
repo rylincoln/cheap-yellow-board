@@ -57,7 +57,7 @@ text_font inter_16 "$TTF/Inter-Regular.ttf" 16
 text_font inter_semibold_22 "$TTF/Inter-SemiBold.ttf" 22
 text_font inter_semibold_30 "$TTF/InterDisplay-SemiBold.ttf" 30
 text_font inter_semibold_48 "$TTF/InterDisplay-SemiBold.ttf" 48 "$VALUE_RANGE"
-text_font inter_bold_96 "$TTF/InterDisplay-Bold.ttf" 96 "$DIGIT_RANGE"
+text_font inter_bold_110 "$TTF/InterDisplay-Bold.ttf" 110 "$DIGIT_RANGE"
 
 # The icons' code points, and their #defines, from Lucide's own table.
 ICON_RANGE=$(python3 - "$LUCIDE/info.json" $ICONS <<'EOF'
@@ -99,7 +99,7 @@ print('#include "lvgl.h"')
 print()
 for name in ["inter_12", "inter_14", "inter_semibold_14", "inter_semibold_16", "inter_semibold_20",
              "inter_16", "inter_semibold_22", "inter_semibold_30", "inter_semibold_48",
-             "inter_bold_96", "icons_12", "icons_14", "icons_20", "icons_22", "icons_30"]:
+             "inter_bold_110", "icons_12", "icons_14", "icons_20", "icons_22", "icons_30"]:
     print("LV_FONT_DECLARE(%s)" % name)
 print()
 print("/* Lucide icons, as UTF-8, for the icons_ fonts. */")

@@ -5,8 +5,8 @@
 
 #include "panel_fonts.h"
 
-lv_font_t ui_font_12, ui_font_14, ui_font_semibold_14, ui_font_semibold_16, ui_font_semibold_20,
-    ui_font_semibold_28, ui_font_semibold_36;
+lv_font_t ui_font_12, ui_font_14, ui_font_16, ui_font_semibold_14, ui_font_semibold_16,
+    ui_font_semibold_20, ui_font_semibold_22, ui_font_semibold_30;
 
 lv_style_t ui_style_screen, ui_style_card, ui_style_title, ui_style_secondary, ui_style_value,
     ui_style_chip, ui_style_pressed;
@@ -24,8 +24,9 @@ void ui_theme_init(void)
     with_icons(&ui_font_semibold_14, &inter_semibold_14, &icons_14);
     with_icons(&ui_font_semibold_16, &inter_semibold_16, &icons_14);
     with_icons(&ui_font_semibold_20, &inter_semibold_20, &icons_20);
-    with_icons(&ui_font_semibold_28, &inter_semibold_28, &icons_20);
-    with_icons(&ui_font_semibold_36, &inter_semibold_36, &icons_20);
+    with_icons(&ui_font_16, &inter_16, &icons_14);
+    with_icons(&ui_font_semibold_22, &inter_semibold_22, &icons_22);
+    with_icons(&ui_font_semibold_30, &inter_semibold_30, &icons_30);
 
     lv_style_init(&ui_style_screen);
     lv_style_set_bg_color(&ui_style_screen, lv_color_hex(UI_BG));
