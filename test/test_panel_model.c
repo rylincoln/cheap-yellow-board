@@ -46,86 +46,118 @@ static void test_model_full(void)
 {
     panel_state_t s;
     CHECK(parse(PANEL_REPLY, &s));
-    CHECK(s.shop_battery.known && near(s.shop_battery.value, 97.0));
-    CHECK(s.shop_battery.age_s == 74);
-    CHECK(s.shop_solar.known && near(s.shop_solar.value, 29));
-    CHECK(s.shop_load.known && near(s.shop_load.value, 687));
-    CHECK(s.shop_battery_w.known && near(s.shop_battery_w.value, -614));
-    CHECK(s.shop_runtime_h.known && near(s.shop_runtime_h.value, 51.7));
-    CHECK(s.shop_outlook == OUTLOOK_OK);
-    CHECK(s.shop_dawn.known && near(s.shop_dawn.value, 76));
-    CHECK(s.outside.known && near(s.outside.value, 48.7));
-    CHECK_STR(s.condition, "partlycloudy");
-    CHECK(s.car_battery.known && near(s.car_battery.value, 75));
-    CHECK(s.car_range.known && near(s.car_range.value, 243));
-    CHECK(s.car_charging_w.known && near(s.car_charging_w.value, 0));
-    CHECK(s.garage_present && s.garage == DOOR_CLOSED && !s.obstructed);
-    CHECK(s.door_light.present && s.door_light.known && !s.door_light.on);
-    CHECK(s.exhaust_fan.present && s.exhaust_fan.known && !s.exhaust_fan.on);
-    CHECK(s.heat_pump_present && s.hvac == HVAC_OFF);
-    CHECK(s.target.known && near(s.target.value, 77));
-    CHECK(s.unit_temp.known && near(s.unit_temp.value, 71));
-    CHECK(s.min_temp == 61 && s.max_temp == 90);
-    CHECK(s.inside.known && near(s.inside.value, 67.5));
-    CHECK(s.humidity.known && near(s.humidity.value, 45));
+    CHECK(s.battery.known && near(s.battery.value, 99));
+    CHECK(s.battery.age_s == 39);
+    CHECK(s.solar.known && near(s.solar.value, 1214));
+    CHECK(s.load.known && near(s.load.value, 31));
+    CHECK(s.battery_w.known && near(s.battery_w.value, 1103));
+    CHECK(s.outlook == OUTLOOK_OK);
+    CHECK(s.dawn.known && near(s.dawn.value, 93));
+    CHECK(s.floor.known && near(s.floor.value, 15));
+    CHECK(s.nights == 0);
+    CHECK(s.cloud_known && s.cloud_ok);
     CHECK(s.sun_up);
-    CHECK(s.have_clock && s.utc_offset_s == -21600);
-    CHECK(s.now_epoch == 1793491496); /* 2026-11-01 00:04:56 UTC */
+    CHECK(s.have_clock && s.utc_offset_s == -25200);
+    CHECK(s.now_epoch == 1795970112); /* 2026-11-29 16:35:12 UTC */
     CHECK(s.missing == 0);
 }
 
-static void test_model_odd_values(void)
+/* A battery HA can't read is not known, and reads 0 nowhere it could be
+   shown as a number. */
+static void test_model_unavailable_battery(void)
 {
-    static const char ODD[] =
-        "{\"shop_battery\":{\"e\":\"x\",\"s\":\"unavailable\",\"age\":1},"
-        "\"shop_battery_power\":{\"e\":\"x\",\"s\":\"unknown\",\"age\":1},"
-        "\"shop_runtime\":{\"e\":\"x\",\"s\":\"unavailable\",\"age\":1},"
-        "\"outside\":{\"e\":\"x\",\"s\":\"\",\"age\":1},"
-        "\"shop_inside\":{\"e\":\"x\",\"s\":\"68.5\",\"age\":1,\"hum\":\"41 %\"},"
-        "\"shop_outlook\":{\"e\":\"x\",\"s\":\"Critical\",\"age\":1,\"dawn\":\"18\"},"
-        "\"garage_door\":{\"e\":\"x\",\"s\":\"opening\",\"age\":1},"
-        "\"garage_obstruction\":{\"e\":\"x\",\"s\":\"on\",\"age\":1},"
-        "\"heat_pump\":{\"e\":\"x\",\"s\":\"heat_cool\",\"age\":1,\"t\":null},"
-        "\"door_light\":{\"e\":\"x\",\"s\":\"unavailable\",\"age\":1},"
-        "\"exhaust_fan\":{\"e\":\"x\",\"s\":\"unknown\",\"age\":1},"
-        "\"sun\":\"below_horizon\"}";
+    static const char REPLY[] =
+        "{\"parents_battery\": {\"age\": 5, \"e\": \"x\", \"s\": \"unavailable\"}, "
+        "\"parents_load\": {\"age\": 5, \"e\": \"x\", \"s\": \"\"}, "
+        "\"parents_solar\": {\"age\": 5, \"e\": \"x\", \"s\": \"unknown\"}, "
+        "\"sun\": \"below_horizon\"}";
     panel_state_t s;
-    CHECK(parse(ODD, &s));
-    CHECK(!s.shop_battery.known);
-    CHECK(!s.shop_battery_w.known);
-    CHECK(!s.shop_runtime_h.known);
-    CHECK(!s.outside.known);
-    CHECK(s.humidity.known && near(s.humidity.value, 41));
-    CHECK(s.shop_outlook == OUTLOOK_CRITICAL);
-    CHECK(s.shop_dawn.known && near(s.shop_dawn.value, 18));
-    CHECK(s.garage == DOOR_OPENING && s.obstructed);
-    CHECK(s.hvac == HVAC_AUTO && !s.target.known);
-    CHECK(s.min_temp < s.max_temp); /* defaults when the reply has none */
-    /* A switch HA can't reach is neither on nor off. */
-    CHECK(s.door_light.present && !s.door_light.known);
-    CHECK(s.exhaust_fan.present && !s.exhaust_fan.known);
+    CHECK(parse(REPLY, &s));
+    CHECK(!s.battery.known);
+    CHECK(s.battery.value == 0);
+    CHECK(!s.load.known && !s.solar.known);
     CHECK(!s.sun_up);
     CHECK(!s.have_clock);
-    CHECK(parse("{\"shop_outlook\":{\"e\":\"x\",\"s\":\"Low\",\"age\":1,\"dawn\":null}}", &s));
-    CHECK(s.shop_outlook == OUTLOOK_OTHER);
-    CHECK(!s.shop_dawn.known);
-    CHECK(parse("{\"door_light\":{\"e\":\"x\",\"s\":\"on\",\"age\":1}}", &s));
-    CHECK(s.door_light.known && s.door_light.on);
 }
 
-static void test_model_missing_roles(void)
+static void test_model_missing_role(void)
 {
-    char without_light[sizeof(PANEL_REPLY)];
-    char without_both[sizeof(PANEL_REPLY)];
-    remove_member(PANEL_REPLY, "door_light", without_light, sizeof(without_light));
-    remove_member(without_light, "outside", without_both, sizeof(without_both));
+    char without[sizeof(PANEL_REPLY)];
+    remove_member(PANEL_REPLY, "parents_cloud", without, sizeof(without));
     panel_state_t s;
-    CHECK(parse(without_both, &s));
-    CHECK(s.missing == ((1u << role_index("door_light")) | (1u << role_index("outside"))));
-    CHECK(!s.door_light.present);
-    CHECK(!s.outside.known);
-    CHECK(s.exhaust_fan.present);
-    CHECK(role_index("shop_battery") == 0 && role_index("shop_inside") == PANEL_ROLE_COUNT - 1);
+    CHECK(parse(without, &s));
+    CHECK(s.missing == 1u << role_index("parents_cloud"));
+    CHECK(!s.cloud_known && !s.cloud_ok);
+    CHECK(s.battery.known);
+    char neither[sizeof(PANEL_REPLY)];
+    remove_member(without, "parents_outlook", neither, sizeof(neither));
+    CHECK(parse(neither, &s));
+    CHECK(s.missing == ((1u << role_index("parents_cloud")) | (1u << role_index("parents_outlook"))));
+    CHECK(s.outlook == OUTLOOK_UNKNOWN && !s.dawn.known && s.nights == -1);
+    CHECK(role_index("parents_battery") == 0 && role_index("parents_cloud") == PANEL_ROLE_COUNT - 1);
+}
+
+static outlook_t outlook_of(const char *state)
+{
+    char reply[160];
+    snprintf(reply, sizeof(reply),
+             "{\"parents_outlook\": {\"age\": 1, \"e\": \"x\", \"s\": \"%s\"}}", state);
+    panel_state_t s;
+    CHECK(parse(reply, &s));
+    return s.outlook;
+}
+
+static void test_model_outlook_words(void)
+{
+    CHECK(outlook_of("OK") == OUTLOOK_OK);
+    CHECK(outlook_of("Marginal") == OUTLOOK_MARGINAL);
+    CHECK(outlook_of("Critical") == OUTLOOK_CRITICAL);
+    CHECK(outlook_of("unknown") == OUTLOOK_UNKNOWN);
+    CHECK(outlook_of("unavailable") == OUTLOOK_UNKNOWN);
+    CHECK(outlook_of("Banana") == OUTLOOK_UNKNOWN);
+}
+
+static int nights_of(const char *member)
+{
+    char reply[160];
+    snprintf(reply, sizeof(reply),
+             "{\"parents_outlook\": {\"age\": 1, \"e\": \"x\", %s\"s\": \"OK\"}}", member);
+    panel_state_t s;
+    CHECK(parse(reply, &s));
+    return s.nights;
+}
+
+static void test_model_nights_odd(void)
+{
+    CHECK(nights_of("\"nights\": null, ") == -1);
+    CHECK(nights_of("\"nights\": \"None\", ") == -1);
+    CHECK(nights_of("") == -1);
+    CHECK(nights_of("\"nights\": 11, ") == 11);
+    CHECK(nights_of("\"nights\": \"2\", ") == 2);
+}
+
+static void cloud_of(const char *state, bool *known, bool *ok)
+{
+    char reply[160];
+    snprintf(reply, sizeof(reply),
+             "{\"parents_cloud\": {\"age\": 1, \"e\": \"x\", \"s\": \"%s\"}}", state);
+    panel_state_t s;
+    CHECK(parse(reply, &s));
+    *known = s.cloud_known;
+    *ok = s.cloud_ok;
+}
+
+static void test_model_cloud(void)
+{
+    bool known, ok;
+    cloud_of("normal", &known, &ok);
+    CHECK(known && ok);
+    cloud_of("offline", &known, &ok);
+    CHECK(known && !ok);
+    cloud_of("unavailable", &known, &ok);
+    CHECK(!known && !ok);
+    cloud_of("", &known, &ok);
+    CHECK(!known && !ok);
 }
 
 static void test_model_bad_json(void)
@@ -133,26 +165,16 @@ static void test_model_bad_json(void)
     panel_state_t s;
     memset(&s, 0x5A, sizeof(s));
     panel_state_t before = s;
-    CHECK(!panel_model_parse(PANEL_REPLY, 500, &s));
+    CHECK(!panel_model_parse(PANEL_REPLY, 200, &s));
     CHECK(memcmp(&s, &before, sizeof(s)) == 0);
     CHECK(!parse("[1,2]", &s));
     CHECK(!parse("", &s));
     CHECK(memcmp(&s, &before, sizeof(s)) == 0);
 }
 
-static void test_hvac_names(void)
-{
-    CHECK_STR(panel_hvac_service_name(HVAC_OFF), "off");
-    CHECK_STR(panel_hvac_service_name(HVAC_AUTO), "heat_cool");
-    CHECK_STR(panel_hvac_service_name(HVAC_HEAT), "heat");
-    CHECK_STR(panel_hvac_service_name(HVAC_COOL), "cool");
-    CHECK_STR(panel_hvac_service_name(HVAC_DRY), "dry");
-    CHECK_STR(panel_hvac_service_name(HVAC_FAN), "fan_only");
-}
-
 /* The body is one JSON object whose template names every role's label, and
    the Jinja has no double quote or backslash to break the JSON around it. */
-static void test_template_body(void)
+static void test_template_roles(void)
 {
     const char *body = PANEL_TEMPLATE_BODY;
     json_cursor_t cursor = {.data = body, .length = strlen(body), .position = 0};
@@ -168,20 +190,22 @@ static void test_template_body(void)
         CHECK(strstr(jinja, quoted) != NULL);
     }
     CHECK(strstr(jinja, "label_entities('cyd_' ~ role)") != NULL);
-    CHECK(strstr(jinja, "'projected_dawn_soc'") != NULL);
-    CHECK(strstr(jinja, "'current_temperature'") != NULL);
-    CHECK(strstr(jinja, "'humidity'") != NULL);
+    CHECK(strstr(jinja, "'parents_outlook': {'dawn': 'projected_dawn_soc'") != NULL);
+    CHECK(strstr(jinja, "'nights': 'nights_recorded'") != NULL);
+    CHECK(strstr(jinja, "'floor': 'reserve_floor'") != NULL);
     CHECK(strstr(jinja, "sun.sun") != NULL);
-    CHECK(strstr(jinja, "shed") == NULL); /* the panel is the shop's alone */
+    CHECK(strstr(jinja, "shop") == NULL); /* the panel is the parents' alone */
 }
 
 int main(void)
 {
-    test_template_body();
+    test_template_roles();
     test_model_full();
-    test_model_odd_values();
-    test_model_missing_roles();
+    test_model_unavailable_battery();
+    test_model_missing_role();
+    test_model_outlook_words();
+    test_model_nights_odd();
+    test_model_cloud();
     test_model_bad_json();
-    test_hvac_names();
     CHECK_DONE();
 }

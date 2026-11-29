@@ -1,13 +1,11 @@
-/* The body the panel POSTs to Home Assistant's /api/template every 5 s.
+/* The body the panel POSTs to Home Assistant's /api/template every 15 s.
 
    The template finds each role's entity by its label, cyd_<role>, and
    answers one JSON object, which panel_model_parse reads:
 
-     {"shop_battery": {"e": "<entity>", "s": "99.3", "age": 9091}, ...,
-      "shop_outlook": {..., "dawn": 77}, "heat_pump": {..., "t": 77,
-      "cur": 77, "min": 61, "max": 90, "act": "off"},
-      "shop_inside": {..., "hum": "41 %"},
-      "now": "2026-10-31T17:04:43.556265-06:00", "sun": "above_horizon"}
+     {"parents_battery": {"e": "<entity>", "s": "99", "age": 39}, ...,
+      "parents_outlook": {..., "dawn": 93, "floor": 15, "nights": 0},
+      "now": "2026-11-29T09:35:12.556437-07:00", "sun": "above_horizon"}
 
    "age" is seconds since HA last heard from the entity. A role whose label
    is on no entity is left out. The roles come from PANEL_ROLES; the Jinja
@@ -22,10 +20,8 @@
 static const char PANEL_TEMPLATE_BODY[] =
     "{\"template\":\""
     "{%- set extras = {"
-    "'shop_outlook': {'dawn': 'projected_dawn_soc'},"
-    "'heat_pump': {'t': 'temperature', 'cur': 'current_temperature', 'min': 'min_temp',"
-    " 'max': 'max_temp', 'act': 'hvac_action'},"
-    "'shop_inside': {'hum': 'humidity'}} -%}"
+    "'parents_outlook': {'dawn': 'projected_dawn_soc', 'nights': 'nights_recorded',"
+    " 'floor': 'reserve_floor'}} -%}"
     "{%- set ns = namespace(out={}) -%}"
     "{%- for role in [" PANEL_ROLES(PANEL_TEMPLATE_ROLE) "] -%}"
     "{%- set ids = label_entities('cyd_' ~ role) -%}"

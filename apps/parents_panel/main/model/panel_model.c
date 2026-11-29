@@ -7,10 +7,6 @@
 
 #include "json_scan.h"
 
-/* HA's default set-point range, for a heat pump whose reply has none. */
-#define DEFAULT_MIN_TEMP 45
-#define DEFAULT_MAX_TEMP 95
-
 static const char *const ROLE_NAMES[PANEL_ROLE_COUNT] = {
 #define PANEL_ROLE_NAME(name) #name,
     PANEL_ROLES(PANEL_ROLE_NAME)
@@ -20,12 +16,6 @@ static const char *const ROLE_NAMES[PANEL_ROLE_COUNT] = {
 const char *panel_role_name(int index)
 {
     return index >= 0 && index < PANEL_ROLE_COUNT ? ROLE_NAMES[index] : NULL;
-}
-
-const char *panel_hvac_service_name(hvac_mode_t mode)
-{
-    static const char *const NAMES[] = {"off", "heat_cool", "heat", "cool", "dry", "fan_only"};
-    return mode >= HVAC_OFF && mode <= HVAC_FAN ? NAMES[mode] : "off";
 }
 
 /* A number from a JSON number, or from the leading part of a string, as
@@ -64,55 +54,23 @@ static int member_int(const char *json, json_value_t role, const char *key, int 
     return number.known ? (int)lround(number.value) : fallback;
 }
 
+static bool state_known(const char *state)
+{
+    return state[0] != '\0' && strcmp(state, "unavailable") != 0 && strcmp(state, "unknown") != 0;
+}
+
 static outlook_t read_outlook(const char *state)
-{
-    if (state[0] == '\0' || strcmp(state, "unavailable") == 0 || strcmp(state, "unknown") == 0) {
-        return OUTLOOK_UNKNOWN;
-    }
-    if (strcmp(state, "OK") == 0) {
-        return OUTLOOK_OK;
-    }
-    if (strcmp(state, "Critical") == 0) {
-        return OUTLOOK_CRITICAL;
-    }
-    return OUTLOOK_OTHER;
-}
-
-/* "on" or "off"; anything else (unavailable, unknown) is neither. */
-static panel_switch_t read_switch(const char *state)
-{
-    bool on = strcmp(state, "on") == 0;
-    return (panel_switch_t){.present = true, .known = on || strcmp(state, "off") == 0, .on = on};
-}
-
-static door_state_t read_door(const char *state)
 {
     static const struct {
         const char *name;
-        door_state_t door;
-    } DOORS[] = {{"closed", DOOR_CLOSED},
-                 {"open", DOOR_OPEN},
-                 {"opening", DOOR_OPENING},
-                 {"closing", DOOR_CLOSING}};
-    for (size_t i = 0; i < sizeof(DOORS) / sizeof(DOORS[0]); ++i) {
-        if (strcmp(state, DOORS[i].name) == 0) {
-            return DOORS[i].door;
+        outlook_t outlook;
+    } OUTLOOKS[] = {{"OK", OUTLOOK_OK}, {"Marginal", OUTLOOK_MARGINAL}, {"Critical", OUTLOOK_CRITICAL}};
+    for (size_t i = 0; i < sizeof(OUTLOOKS) / sizeof(OUTLOOKS[0]); ++i) {
+        if (strcmp(state, OUTLOOKS[i].name) == 0) {
+            return OUTLOOKS[i].outlook;
         }
     }
-    return DOOR_UNKNOWN;
-}
-
-static hvac_mode_t read_hvac(const char *state)
-{
-    if (strcmp(state, "auto") == 0) {
-        return HVAC_AUTO;
-    }
-    for (int mode = HVAC_OFF; mode <= HVAC_FAN; ++mode) {
-        if (strcmp(state, panel_hvac_service_name((hvac_mode_t)mode)) == 0) {
-            return (hvac_mode_t)mode;
-        }
-    }
-    return HVAC_UNKNOWN;
+    return OUTLOOK_UNKNOWN;
 }
 
 /* Days since 1970-01-01 of a date in the proleptic Gregorian calendar. */
@@ -166,41 +124,19 @@ static void read_role(const char *json, int role, json_value_t object, panel_sta
     int age = member_int(json, object, "age", 0);
     panel_number_t number = member_number(json, object, "s", age);
     switch (role) {
-    case PANEL_ROLE_shop_battery: state->shop_battery = number; break;
-    case PANEL_ROLE_shop_solar: state->shop_solar = number; break;
-    case PANEL_ROLE_shop_load: state->shop_load = number; break;
-    case PANEL_ROLE_shop_outlook:
-        state->shop_outlook = read_outlook(text);
-        state->shop_dawn = member_number(json, object, "dawn", age);
+    case PANEL_ROLE_parents_battery: state->battery = number; break;
+    case PANEL_ROLE_parents_solar: state->solar = number; break;
+    case PANEL_ROLE_parents_load: state->load = number; break;
+    case PANEL_ROLE_parents_battery_power: state->battery_w = number; break;
+    case PANEL_ROLE_parents_outlook:
+        state->outlook = read_outlook(text);
+        state->dawn = member_number(json, object, "dawn", age);
+        state->floor = member_number(json, object, "floor", age);
+        state->nights = member_int(json, object, "nights", -1);
         break;
-    case PANEL_ROLE_shop_battery_power: state->shop_battery_w = number; break;
-    case PANEL_ROLE_shop_runtime: state->shop_runtime_h = number; break;
-    case PANEL_ROLE_outside: state->outside = number; break;
-    case PANEL_ROLE_forecast:
-        strncpy(state->condition, text, sizeof(state->condition) - 1);
-        state->condition[sizeof(state->condition) - 1] = '\0';
-        break;
-    case PANEL_ROLE_car_battery: state->car_battery = number; break;
-    case PANEL_ROLE_car_range: state->car_range = number; break;
-    case PANEL_ROLE_car_charging: state->car_charging_w = number; break;
-    case PANEL_ROLE_garage_door:
-        state->garage_present = true;
-        state->garage = read_door(text);
-        break;
-    case PANEL_ROLE_garage_obstruction: state->obstructed = strcmp(text, "on") == 0; break;
-    case PANEL_ROLE_door_light: state->door_light = read_switch(text); break;
-    case PANEL_ROLE_exhaust_fan: state->exhaust_fan = read_switch(text); break;
-    case PANEL_ROLE_heat_pump:
-        state->heat_pump_present = true;
-        state->hvac = read_hvac(text);
-        state->target = member_number(json, object, "t", age);
-        state->unit_temp = member_number(json, object, "cur", age);
-        state->min_temp = member_int(json, object, "min", DEFAULT_MIN_TEMP);
-        state->max_temp = member_int(json, object, "max", DEFAULT_MAX_TEMP);
-        break;
-    case PANEL_ROLE_shop_inside:
-        state->inside = number;
-        state->humidity = member_number(json, object, "hum", age);
+    case PANEL_ROLE_parents_cloud:
+        state->cloud_known = state_known(text);
+        state->cloud_ok = strcmp(text, "normal") == 0;
         break;
     default: break;
     }
@@ -218,9 +154,7 @@ bool panel_model_parse(const char *json, size_t length, panel_state_t *state)
 
     panel_state_t parsed;
     memset(&parsed, 0, sizeof(parsed));
-    parsed.hvac = HVAC_UNKNOWN;
-    parsed.min_temp = DEFAULT_MIN_TEMP;
-    parsed.max_temp = DEFAULT_MAX_TEMP;
+    parsed.nights = -1;
     for (int role = 0; role < PANEL_ROLE_COUNT; ++role) {
         json_value_t object;
         if (json_object_field(json, start, end, ROLE_NAMES[role], &object) &&
