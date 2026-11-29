@@ -1,5 +1,6 @@
-/* The shop panel on the 4.3" board: an LVGL UI fed by Home Assistant and the
-   wildlife camera, with phone setup and updates. */
+/* The parents' panel on the 4.3" board: their house's battery, solar, use and
+   overnight forecast from Home Assistant, in LVGL, large enough to read
+   across a room, with phone setup and updates. */
 #include <stdio.h>
 #include <string.h>
 
@@ -20,7 +21,6 @@
 #include "panel_setup.h"
 #include "screenshot.h"
 #include "ui.h"
-#include "wildlife_link.h"
 
 #define LEND_BIT BIT0        /* on the LVGL task: an update wants the screen */
 #define WIFI_JOINED_BIT BIT0 /* on the main task */
@@ -36,7 +36,6 @@ static char wifi_ssid[33];
 static char wifi_password[65];
 static char ha_url[128];
 static char ha_token[256];
-static char wildlife_url[128];
 static char address[16]; /* on the board's network, once joined */
 static bool want_setup;   /* first run: open setup once the push server runs */
 static bool setup_open;
@@ -60,7 +59,6 @@ static void load_config(void)
     load_string(nvs, "wifi_pass", wifi_password, sizeof(wifi_password));
     load_string(nvs, "ha_url", ha_url, sizeof(ha_url));
     load_string(nvs, "ha_token", ha_token, sizeof(ha_token));
-    load_string(nvs, "wildlife_url", wildlife_url, sizeof(wildlife_url));
     nvs_close(nvs);
 }
 
@@ -91,19 +89,6 @@ static void on_action(const ui_action_t *action)
     switch (action->kind) {
     case UI_BACKLIGHT:
         cyd_set_backlight_level(action->value);
-        break;
-    case UI_GARAGE:
-    case UI_DOOR_LIGHT:
-    case UI_EXHAUST_FAN:
-    case UI_HVAC_MODE:
-    case UI_SETPOINT:
-        ha_link_send(action);
-        break;
-    case UI_VIEW_SIGHTING:
-        wildlife_link_view_sighting(action->value);
-        break;
-    case UI_VIEW_BIRDS:
-        wildlife_link_view_birds();
         break;
     case UI_BRIGHTNESS:
     case UI_OPEN_SETUP:
@@ -166,7 +151,6 @@ static void start_network(void)
     if (!want_setup) {
         ESP_ERROR_CHECK(ha_link_start(ha_url, ha_token, wifi_ssid));
     }
-    ESP_ERROR_CHECK(wildlife_link_start(wildlife_url));
 }
 
 static void handle(const ui_action_t *action)

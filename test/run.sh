@@ -52,8 +52,6 @@ build/host-tests/panel_view
 build/host-tests/panel_format
 cc -std=c11 -Wall -Wextra -Werror -I$P test/test_panel_logic.c $P/panel_logic.c -o build/host-tests/panel_logic
 build/host-tests/panel_logic
-cc -std=c11 -Wall -Wextra -Werror -I$P test/test_jpeg_scale.c $P/jpeg_scale.c -o build/host-tests/jpeg_scale
-build/host-tests/jpeg_scale
 python3 tools/test_cyd_push.py
 
 echo "host tests passed"
