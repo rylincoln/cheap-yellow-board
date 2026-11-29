@@ -125,7 +125,7 @@ The cause words are for the user. The parents need only `Not updating` and the t
 ### Other screens *(designer's call)*
 
 - **Connecting** (before the first good reply): the shop panel's connecting screen and its `Set up` button, with its text at the large sizes above.
-- **Phone setup**: unchanged, minus the wildlife camera field.
+- **Phone setup**: unchanged, wildlife camera field included *(builder's call)*. The page is the shared `components/phone_setup`, and changing it would republish the 3.5" boards' images for no gain; the panel ignores the field.
 - **Settings**: a 2-second hold on the forecast band opens the existing settings sheet (brightness, phone setup, board facts). It is for the user, not the parents. It closes itself after 60 s untouched, so an accidental hold doesn't leave it up.
 - The screen is always on at the saved brightness, with no night dimming **(user, standing rule)**.
 
@@ -197,7 +197,7 @@ The shop's `cyd_*` labels stay in HA, unused, unless the user asks to remove the
 ### What changes *(designer's call)*
 
 - **Renamed** `apps/shop_panel` to `apps/parents_panel`. The CMake `project()` name, the build directory and every reference move with it: `CLAUDE.md`, `docs/INSTALL.md`, the README, `test/run.sh`, `tools/panel_preview/` and `tools/make_panel_fonts.sh`. CI finds apps by folder and needs no change. The `shop_panel` branch work was never merged, so there is no `shop_panel` release to retire.
-- **Removed**: the garage, light, fan and heat pump controls and sheet, the car chip, the camera tile and photo viewer, `wildlife_link`, the JPEG decoder and scaler and their tests, the tap rules only those used, the outside weather, and the `wildlife_url` field and the `wildlife` component dependency.
+- **Removed**: the garage, light, fan and heat pump controls and sheet, the car chip, the camera tile and photo viewer, `wildlife_link`, the JPEG decoder and scaler and their tests, the tap rules only those used, the outside weather, and the `wildlife` component dependency. The `wildlife_url` setting stays, as phone setup still offers it.
 - **Kept**: `lvgl_port`, the screenshot endpoint (`GET /screen.bmp`), `ha_link` (polling only; service calls go), the link-health rule (3 failures means HA offline), phone setup, the connecting and settings screens, `cyd_update`, pushes and rollback.
 - **Polling**: one `POST /api/template` every 15 s *(designer's call)*. HA's values change every 1 to 2 minutes, so 15 s costs nothing and still notices an outage within about 45 s.
 - **The template**: the same label lookup, for the six roles above plus `now` and `sun`. The outlook role brings `dawn`, `nights` and `floor`.
