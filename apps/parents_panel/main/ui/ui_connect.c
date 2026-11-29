@@ -19,15 +19,23 @@ static void setup_clicked(lv_event_t *event)
     ui_emit(UI_OPEN_SETUP, 0);
 }
 
-static void cancel_clicked(lv_event_t *event)
+void ui_leave_setup(void)
 {
-    (void)event;
-    ui_emit(UI_CLOSE_SETUP, 0);
+    if (ui.screen != UI_SCREEN_SETUP) {
+        return;
+    }
     if (ui.have_state) {
         ui_go_home();
     } else {
         ui_load(UI_SCREEN_CONNECTING, c.connecting);
     }
+}
+
+static void cancel_clicked(lv_event_t *event)
+{
+    (void)event;
+    ui_emit(UI_CLOSE_SETUP, 0);
+    ui_leave_setup();
 }
 
 static lv_obj_t *button(lv_obj_t *parent, const char *text, lv_event_cb_t on_click)

@@ -216,7 +216,16 @@ int main(int argc, char **argv)
         show_home(&link);
     } else if (strcmp(scene, "inverter_offline") == 0) {
         reply(AT_9_41, 0);
+        run(5 * 60 * 1000);
+        /* HA keeps re-writing the cloud's last values, so they look young. */
         state.cloud_ok = false;
+        reply(AT_9_41 + 5 * 60, 0);
+        show_home(&link_ok);
+    } else if (strcmp(scene, "solar_unavailable") == 0) {
+        /* Only solar drops out: it greys, the rest stays live. */
+        reply(AT_9_41, 20);
+        state.solar = (panel_number_t){0};
+        reply(AT_9_41 + 15, 5);
         show_home(&link_ok);
     } else if (strcmp(scene, "never_known") == 0) {
         /* The inverter has been unavailable since the board started. */
@@ -249,6 +258,14 @@ int main(int argc, char **argv)
         run(400);
     } else if (strcmp(scene, "connecting") == 0) {
         ui_show_connecting("Wi-Fi connected", "HA 401 bad token", true);
+        run(400);
+    } else if (strcmp(scene, "setup_closed") == 0) {
+        /* Setup opened from the panel, then given up on: home again. */
+        reply(AT_9_41, 20);
+        show_home(&link_ok);
+        ui_show_setup("CYD-Setup-3405", "192.168.1.81", true);
+        run(400);
+        ui_leave_setup();
         run(400);
     } else if (strcmp(scene, "setup") == 0) {
         ui_show_setup("CYD-Setup-3405", "192.168.1.81", true);

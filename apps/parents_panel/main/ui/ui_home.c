@@ -150,15 +150,17 @@ void ui_home_create(void)
     ui_home_refresh();
 }
 
-/* "2,152 W" as "2,152" big and " W" smaller; "--" alone. */
-static void show_watts(value_t *v, const panel_number_t *n, uint32_t color)
+/* "2,152 W" as "2,152" big and " W" smaller; "--" alone. In live_color, or
+   grey when it isn't updating. */
+static void show_watts(value_t *v, const panel_reading_t *r, uint32_t live_color)
 {
     char text[16];
-    format_watts(n, text, sizeof(text));
+    format_watts(&r->value, text, sizeof(text));
     char *unit = strstr(text, " W");
     if (unit != NULL) {
         *unit = '\0';
     }
+    uint32_t color = r->live ? live_color : UI_GREY_TEXT;
     ui_span_set(&v->number, text);
     ui_span_set(&v->unit, unit != NULL ? " W" : "");
     ui_span_color(&v->number, color);
@@ -186,39 +188,42 @@ static uint32_t level_color(level_t level)
     }
 }
 
-static void show_battery(const panel_memory_t *m, const panel_state_t *s, bool fresh)
+static void show_battery(const panel_reading_t *battery, const panel_reading_t *battery_w,
+                         const panel_number_t *floor)
 {
     char text[8];
-    format_whole(&m->battery, text, sizeof(text));
-    uint32_t color = fresh ? UI_TEXT : UI_GREY_TEXT;
+    format_whole(&battery->value, text, sizeof(text));
+    uint32_t color = battery->live ? UI_TEXT : UI_GREY_TEXT;
     ui_span_set(&h.battery.number, text);
     ui_span_color(&h.battery.number, color);
     ui_span_color(&h.battery.unit, color);
     ui_set_color(h.battery_dash, color);
-    show(h.battery_group, m->battery.known);
-    show(h.battery_dash, !m->battery.known);
+    show(h.battery_group, battery->value.known);
+    show(h.battery_dash, !battery->value.known);
 
-    int32_t percent = m->battery.known ? (int32_t)(m->battery.value + 0.5) : 0;
+    int32_t percent = battery->value.known ? (int32_t)(battery->value.value + 0.5) : 0;
     percent = percent < 0 ? 0 : percent > 100 ? 100 : percent;
     if (lv_bar_get_value(h.bar) != percent) {
         lv_bar_set_value(h.bar, percent, LV_ANIM_OFF);
     }
-    uint32_t fill = fresh ? level_color(battery_level(m->battery.value, &s->floor)) : UI_GREY_TEXT;
+    uint32_t fill =
+        battery->live ? level_color(battery_level(battery->value.value, floor)) : UI_GREY_TEXT;
     lv_color_t wanted = lv_color_hex(fill);
     if (!lv_color_eq(lv_obj_get_style_bg_color(h.bar, LV_PART_INDICATOR), wanted)) {
         lv_obj_set_style_bg_color(h.bar, wanted, LV_PART_INDICATOR);
     }
 
-    flow_t flow = battery_flow(&m->battery_w, &m->battery);
+    /* The flow is the battery power's: grey when that reading isn't live. */
+    flow_t flow = battery_flow(&battery_w->value, &battery->value);
     const char *arrow = flow == FLOW_CHARGING   ? ICON_ARROW_UP "  "
                         : flow == FLOW_POWERING ? ICON_ARROW_DOWN "  "
                                                 : "";
     ui_span_set(&h.flow_arrow, arrow);
-    ui_span_color(&h.flow_arrow, !fresh                   ? UI_GREY_TEXT
+    ui_span_color(&h.flow_arrow, !battery_w->live          ? UI_GREY_TEXT
                                  : flow == FLOW_CHARGING ? UI_GREEN_TEXT
                                                          : UI_TEXT);
     ui_span_set(&h.flow_word, flow_word(flow));
-    ui_span_color(&h.flow_word, color);
+    ui_span_color(&h.flow_word, battery_w->live ? UI_TEXT : UI_GREY_TEXT);
 }
 
 static void show_band(const panel_state_t *s, panel_cause_t cause, const panel_memory_t *m)
@@ -252,13 +257,19 @@ void ui_home_refresh(void)
     const panel_memory_t *m = &ui.memory;
     const panel_state_t *s = &ui.state;
     panel_cause_t cause = panel_cause(m, s, ui.link.wifi_ok, ui.link.ha_ok, ui.now_ms);
-    bool fresh = cause == CAUSE_NONE;
     h.refreshed_ms = ui.now_ms;
 
-    show_battery(m, s, fresh);
-    show_watts(&h.solar, &m->solar, fresh ? UI_AMBER_TEXT : UI_GREY_TEXT);
-    show_watts(&h.house, &m->load, fresh ? UI_TEXT : UI_GREY_TEXT);
-    ui_span_color(&h.solar_icon, fresh ? UI_AMBER_TEXT : UI_GREY_TEXT);
+#define READING(field, role)                                                              \
+    panel_reading(&m->field, &s->field, (s->missing & (1u << PANEL_ROLE_##role)) != 0, cause)
+    panel_reading_t battery = READING(battery, parents_battery);
+    panel_reading_t battery_w = READING(battery_w, parents_battery_power);
+    panel_reading_t solar = READING(solar, parents_solar);
+    panel_reading_t load = READING(load, parents_load);
+#undef READING
+    show_battery(&battery, &battery_w, &s->floor);
+    show_watts(&h.solar, &solar, UI_AMBER_TEXT);
+    show_watts(&h.house, &load, UI_TEXT);
+    ui_span_color(&h.solar_icon, solar.live ? UI_AMBER_TEXT : UI_GREY_TEXT);
     char age[32];
     format_age(m, ui.now_ms, age, sizeof(age));
     ui_set_text(h.age, age);

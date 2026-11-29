@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -18,6 +19,7 @@
 #include "lvgl_port.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "panel_logic.h"
 #include "panel_setup.h"
 #include "screenshot.h"
 #include "ui.h"
@@ -39,6 +41,8 @@ static char ha_token[256];
 static char address[16]; /* on the board's network, once joined */
 static bool want_setup;   /* first run: open setup once the push server runs */
 static bool setup_open;
+static bool setup_cancelable; /* opened from the panel, not a first run */
+static int64_t setup_opened_ms;
 static bool screenshot_added;
 static QueueHandle_t main_actions;
 
@@ -115,6 +119,8 @@ static void open_setup(httpd_handle_t server, bool cancel)
             return;
         }
         setup_open = true;
+        setup_cancelable = cancel;
+        setup_opened_ms = esp_timer_get_time() / 1000;
     }
     const char *on_network = server != NULL ? address : "";
     ESP_LOGI(TAG, "Setup open on %s at %s%s%s", panel_setup_network_name(),
@@ -220,6 +226,16 @@ void app_main(void)
             ESP_LOGI(TAG, "Setup saved; restarting");
             vTaskDelay(pdMS_TO_TICKS(SAVED_RESTART_MS));
             esp_restart();
+        }
+        /* A stray tap on Set up mustn't leave the parents without their
+           numbers: setup from the panel gives up if nobody saves. */
+        if (setup_open && setup_should_close(setup_cancelable, panel_setup_saved(),
+                                             setup_opened_ms, esp_timer_get_time() / 1000)) {
+            ESP_LOGI(TAG, "Setup unsaved for %d min; closing it", SETUP_IDLE_MS / 60000);
+            close_setup();
+            lvgl_port_lock();
+            ui_leave_setup();
+            lvgl_port_unlock();
         }
     }
 }

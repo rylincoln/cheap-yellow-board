@@ -48,6 +48,9 @@ void ui_show_connecting(const char *wifi_line, const char *ha_line, bool offer_s
    board's own network ("" before it has joined one). cancel offers a
    Cancel button, which sends UI_CLOSE_SETUP. */
 void ui_show_setup(const char *network_name, const char *address, bool cancel);
+/* Leaves the setup screen for the home screen, or the connecting screen
+   before any data; anywhere else, does nothing. */
+void ui_leave_setup(void);
 
 /* Every 50 ms or so: the update age, the cause as data ages, the settings
    sheet's idle timer, the backlight. */

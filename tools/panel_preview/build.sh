@@ -31,7 +31,7 @@ cc $CFLAGS -Wall -Wextra -Werror -Wno-unused-parameter \
     tools/panel_preview/preview.c $MAIN/ui/*.c $MAIN/fonts/*.c $MAIN/model/*.c \
     components/json_scan/json_scan.c "$OUT"/lvgl/*.o -lm -o "$OUT/preview"
 
-SCENES="${*:-home night marginal critical learning no_forecast stale no_wifi ha_offline inverter_offline never_known full settings short_hold connecting setup}"
+SCENES="${*:-home night marginal critical learning no_forecast stale no_wifi ha_offline inverter_offline solar_unavailable never_known full settings short_hold connecting setup setup_closed}"
 for scene in $SCENES; do
     echo "$scene"
     "$OUT/preview" "$scene" "$OUT/$scene.bmp"

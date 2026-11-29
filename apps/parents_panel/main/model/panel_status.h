@@ -25,13 +25,26 @@ typedef struct {
 } panel_memory_t;
 
 /* Takes a reply parsed at reply_ms. A known reading replaces the remembered
-   one; an unknown one leaves it. */
+   one; an unknown one leaves it. A reply whose cloud status says the
+   inverter is offline changes nothing: HA keeps re-writing the cloud's last
+   values, so they would look young. */
 void panel_memory_update(panel_memory_t *m, const panel_state_t *s, int64_t reply_ms);
 
 /* Why the numbers aren't updating at now_ms, or CAUSE_NONE. s is the last
    reply, so a battery HA can't read in it is the inverter's doing. */
 panel_cause_t panel_cause(const panel_memory_t *m, const panel_state_t *s, bool wifi_ok, bool ha_ok,
                           int64_t now_ms);
+
+/* What to show for one reading. */
+typedef struct {
+    panel_number_t value; /* the remembered value; unknown shows "--" */
+    bool live;            /* false: grey, as it isn't updating */
+} panel_reading_t;
+/* remembered from the memory, now from the last reply; missing when the
+   reading's label is on no entity, which shows "--". A reading is live only
+   when this reply carried it and nothing has stopped. */
+panel_reading_t panel_reading(const panel_number_t *remembered, const panel_number_t *now,
+                              bool missing, panel_cause_t cause);
 
 /* "no Wi-Fi", "HA offline", "inverter offline", "no new data"; "" for none. */
 const char *panel_cause_words(panel_cause_t c);

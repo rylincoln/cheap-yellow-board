@@ -104,6 +104,47 @@ static void test_cause_never_known(void)
     CHECK(panel_cause(&m, &s, true, true, 99999999) == CAUSE_INVERTER);
 }
 
+/* With the inverter offline, HA keeps re-writing the cloud's last values, so
+   their age stays young: the data time must not move. */
+static void test_memory_holds_while_inverter_offline(void)
+{
+    panel_memory_t m = {0};
+    panel_state_t s = live(87, 0);
+    panel_memory_update(&m, &s, 100000);
+    int64_t data_ms = m.data_ms, data_epoch = m.data_epoch;
+    panel_state_t offline = live(80, 0);
+    offline.cloud_ok = false;
+    offline.now_epoch += 300;
+    panel_memory_update(&m, &offline, 400000);
+    CHECK(m.data_ms == data_ms);
+    CHECK(m.data_epoch == data_epoch);
+    CHECK(m.battery.value == 87);
+    /* Booting while it is offline: nothing is known, so nothing is shown. */
+    panel_memory_t boot = {0};
+    panel_memory_update(&boot, &offline, 1000);
+    CHECK(!boot.have_data && !boot.battery.known && !boot.solar.known);
+}
+
+/* Each reading: the remembered value, grey unless this reply carried it and
+   nothing has stopped; "--" when its label is on no entity. */
+static void test_reading_shown(void)
+{
+    panel_number_t remembered = number(1214, 5);
+    panel_number_t now = number(1214, 5);
+    panel_number_t gone = {.known = false};
+    panel_reading_t r = panel_reading(&remembered, &now, false, CAUSE_NONE);
+    CHECK(r.value.known && r.value.value == 1214 && r.live);
+    r = panel_reading(&remembered, &gone, false, CAUSE_NONE); /* unavailable alone */
+    CHECK(r.value.known && r.value.value == 1214 && !r.live);
+    r = panel_reading(&remembered, &now, false, CAUSE_NO_WIFI);
+    CHECK(r.value.known && !r.live);
+    r = panel_reading(&remembered, &gone, true, CAUSE_NONE); /* its label was removed */
+    CHECK(!r.value.known);
+    panel_number_t never = {.known = false};
+    r = panel_reading(&never, &gone, false, CAUSE_NONE);
+    CHECK(!r.value.known && !r.live);
+}
+
 static void test_cause_words(void)
 {
     CHECK_STR(panel_cause_words(CAUSE_NO_WIFI), "no Wi-Fi");
@@ -122,5 +163,7 @@ int main(void)
     test_cause_stale();
     test_cause_never_known();
     test_cause_words();
+    test_memory_holds_while_inverter_offline();
+    test_reading_shown();
     CHECK_DONE();
 }

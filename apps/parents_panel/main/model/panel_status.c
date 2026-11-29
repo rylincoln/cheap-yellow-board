@@ -7,8 +7,18 @@ static void keep(panel_number_t *memory, const panel_number_t *reading)
     }
 }
 
+/* The cloud says the inverter is silent: HA's numbers are its last report,
+   however recently HA re-wrote them. */
+static bool inverter_silent(const panel_state_t *s)
+{
+    return s->cloud_known && !s->cloud_ok;
+}
+
 void panel_memory_update(panel_memory_t *m, const panel_state_t *s, int64_t reply_ms)
 {
+    if (inverter_silent(s)) {
+        return;
+    }
     keep(&m->battery, &s->battery);
     keep(&m->solar, &s->solar);
     keep(&m->load, &s->load);
@@ -30,13 +40,23 @@ panel_cause_t panel_cause(const panel_memory_t *m, const panel_state_t *s, bool 
     if (!ha_ok) {
         return CAUSE_HA_OFFLINE;
     }
-    if ((s->cloud_known && !s->cloud_ok) || !s->battery.known) {
+    if (inverter_silent(s) || !s->battery.known) {
         return CAUSE_INVERTER;
     }
     if (m->have_data && now_ms - m->data_ms > PANEL_STALE_MS) {
         return CAUSE_NO_NEW_DATA;
     }
     return CAUSE_NONE;
+}
+
+panel_reading_t panel_reading(const panel_number_t *remembered, const panel_number_t *now,
+                              bool missing, panel_cause_t cause)
+{
+    panel_reading_t r = {.value = *remembered, .live = cause == CAUSE_NONE && now->known};
+    if (missing) {
+        r.value = (panel_number_t){.known = false};
+    }
+    return r;
 }
 
 const char *panel_cause_words(panel_cause_t c)
