@@ -267,6 +267,9 @@ static const char *stream_asset(esp_http_client_handle_t client, const update_re
     if (result == ESP_ERR_INVALID_SIZE) {
         return "too big";
     }
+    if (result == ESP_ERR_NOT_SUPPORTED) {
+        return "wrong chip";
+    }
     if (result != ESP_OK) {
         return "flash error";
     }
@@ -394,13 +397,13 @@ static void check_image(image_kind_t kind, const char *tag, const char *project)
     install_release(&release, project, expected_sha256);
 }
 
-/* A board laid out without a launcher runs its app from factory, where a
-   launcher release could never install. */
-static bool running_from_factory(void)
+/* A launcher release installs into factory. A board laid out without a
+   launcher has no factory partition, or runs its app from it. */
+static bool launcher_installable(void)
 {
     const esp_partition_t *running = esp_ota_get_running_partition();
     const esp_partition_t *factory = target_partition(IMAGE_LAUNCHER);
-    return running != NULL && factory != NULL && running->address == factory->address;
+    return factory != NULL && (running == NULL || running->address != factory->address);
 }
 
 static void check_releases(void)
@@ -408,12 +411,11 @@ static void check_releases(void)
     /* The description's 32-character name has no terminator when full. */
     char project[PROJECT_SIZE];
     snprintf(project, sizeof(project), "%.32s", esp_app_get_description()->project_name);
-    if (running_from_factory()) {
-        ESP_LOGI(TAG, "Checking GitHub for %s; it runs from factory, so not for the launcher",
-                 project);
-    } else {
+    if (launcher_installable()) {
         ESP_LOGI(TAG, "Checking GitHub for the launcher and %s", project);
         check_image(IMAGE_LAUNCHER, LAUNCHER_TAG, LAUNCHER_PROJECT);
+    } else {
+        ESP_LOGI(TAG, "Checking GitHub for %s; this board has no launcher", project);
     }
     check_image(IMAGE_APP, project, project);
     /* For watching memory on the board: every reply and connection is gone by now. */

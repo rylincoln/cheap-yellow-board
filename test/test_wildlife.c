@@ -63,8 +63,44 @@ static void heard(const char *bird_label, const char *time, int columns, const c
     CHECK_STR(row, want);
 }
 
+/* The gallery's sightings array: newest first, each with thumbnail and image paths. */
+static void test_sightings(void)
+{
+    static const char REPLY[] =
+        "{\"birds\": [],\n"
+        " \"sighting\": {\"camera\": \"back yard\", \"label\": \"Mule Deer\"},\n"
+        " \"sightings\": [\n"
+        "  {\"camera\": \"back yard\", \"confidence\": \"88%\", \"image_url\": \"/image/13437\", "
+        "\"label\": \"Mule Deer\", \"thumb_url\": \"/thumb/13437\", \"time\": \"5:02 PM\", "
+        "\"ts\": \"2026-10-31T17:02:11\"},\n"
+        "  {\"camera\": \"north fence by the old cottonwood\", \"confidence\": \"61%\", "
+        "\"image_url\": \"http://elsewhere/x\", \"label\": \"Gray fox\", \"thumb_url\": null, "
+        "\"time\": \"Oct 30, 11:40 PM\"},\n"
+        "  {\"camera\": \"feeder\", \"image_url\": \"/image/1\"}\n"
+        " ]}";
+    wildlife_sighting_t sightings[4];
+    memset(sightings, 0, sizeof(sightings));
+    CHECK(wildlife_parse_sightings(REPLY, strlen(REPLY), sightings, 4) == 2);
+    CHECK_STR(sightings[0].label, "Mule Deer");
+    CHECK_STR(sightings[0].camera, "back yard");
+    CHECK_STR(sightings[0].time, "5:02 PM");
+    CHECK_STR(sightings[0].confidence, "88%");
+    CHECK(strncmp(sightings[0].thumb_url, "/thumb/", 7) == 0);
+    CHECK_STR(sightings[0].image_url, "/image/13437");
+    CHECK_STR(sightings[1].label, "Gray fox");
+    CHECK_STR(sightings[1].camera, ""); /* 33 characters: longer than it holds */
+    CHECK_STR(sightings[1].thumb_url, "");
+    CHECK_STR(sightings[1].image_url, ""); /* not a path on the gallery */
+    CHECK(wildlife_parse_sightings(REPLY, strlen(REPLY), sightings, 1) == 1);
+
+    static const char NO_SIGHTINGS[] = "{\"birds\": [], \"sighting\": null}";
+    CHECK(wildlife_parse_sightings(NO_SIGHTINGS, strlen(NO_SIGHTINGS), sightings, 4) == -1);
+    CHECK(wildlife_parse_sightings(REPLY, 40, sightings, 4) == -1);
+}
+
 int main(void)
 {
+    test_sightings();
     wildlife_bird_t birds[WILDLIFE_MAX_BIRDS];
     char text[512];
     char out[64];

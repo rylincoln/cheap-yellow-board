@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "esp_http_server.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -29,3 +30,7 @@ void cyd_update_set_interruptible(bool interruptible); /* true on the status or 
    back. True when the update drew on it; false when it withdrew the request
    or gave the screen straight back, leaving the app's screen as it was. */
 bool cyd_update_lend_screen(void);
+
+/* The push server on port 80 once the network is up, else NULL. An app may
+   add its own read-only handlers to it. */
+httpd_handle_t cyd_update_http_server(void);

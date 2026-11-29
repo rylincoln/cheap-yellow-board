@@ -34,8 +34,9 @@ typedef struct install {
 } install_t; /* callers keep one on their stack */
 
 /* LAUNCHER_PROJECT: the factory partition, with plain erase and write; else the OTA slot that
-   isn't running, through esp_ota_begin. ESP_ERR_INVALID_SIZE when it doesn't fit, before touching
-   flash. Clears that slot's records, then erases. */
+   isn't running, through esp_ota_begin. ESP_ERR_NOT_SUPPORTED for an image built for another chip
+   (partition left NULL); ESP_ERR_NOT_FOUND for a launcher on a board without a factory partition;
+   ESP_ERR_INVALID_SIZE when it doesn't fit. All three before touching flash. Clears that slot's records, then erases. */
 esp_err_t install_begin(install_t *install, const image_desc_t *desc, size_t length, install_source_t source);
 esp_err_t install_write(install_t *install, const void *data, size_t length); /* also hashes */
 /* expected may be NULL (a GitHub asset without a digest). It checks the hash, verifies the image

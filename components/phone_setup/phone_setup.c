@@ -42,6 +42,7 @@ typedef struct {
 
 static esp_netif_t *ap_netif;
 static httpd_handle_t server;
+static bool own_server; /* started here, rather than lent by the app */
 static volatile bool dns_running;
 static volatile bool dns_stopped = true;
 static volatile bool saved;
@@ -55,6 +56,7 @@ static int network_count;
 static phone_settings_t saved_settings; /* password and token left empty */
 static bool token_saved;
 static bool update_key_saved;
+static bool ha_sensor_fields;
 
 /* ---- DNS: every name is the board, so phones find the page ---- */
 
@@ -267,7 +269,7 @@ static void send_form(httpd_req_t *request, const char *error,
         "Shop battery % (optional)", "Outside temperature", "High, past 24 hours",
         "Low, past 24 hours", "Rain today", "Rain this week", "Shed battery %",
         "Shed battery % at dawn"};
-    for (int i = 0; i < PHONE_HA_SENSOR_COUNT; ++i) {
+    for (int i = 0; ha_sensor_fields && i < PHONE_HA_SENSOR_COUNT; ++i) {
         if (i == 0 || i == 5) {
             httpd_resp_sendstr_chunk(request, i == 0 ? "<h3>Home dashboard</h3>"
                                                      : "<h3>Weather dashboard</h3>");
@@ -343,6 +345,30 @@ static bool form_field(const char *form, const char *key, char *value, size_t si
     return true;
 }
 
+/* True for a request that came in through the access point, rather than
+   from the board's own network on a server the app lent. */
+static bool arrived_on_access_point(httpd_req_t *request)
+{
+    struct sockaddr_storage local;
+    socklen_t length = sizeof(local);
+    esp_netif_ip_info_t ap_ip;
+    if (getsockname(httpd_req_to_sockfd(request), (struct sockaddr *)&local, &length) != 0 ||
+        esp_netif_get_ip_info(ap_netif, &ap_ip) != ESP_OK) {
+        return true;
+    }
+    uint32_t address_value;
+    if (local.ss_family == AF_INET) {
+        address_value = ((struct sockaddr_in *)&local)->sin_addr.s_addr;
+    } else if (local.ss_family == AF_INET6) {
+        /* A dual-stack server sees IPv4 as ::ffff:a.b.c.d. */
+        const uint8_t *bytes = ((struct sockaddr_in6 *)&local)->sin6_addr.s6_addr;
+        memcpy(&address_value, bytes + 12, sizeof(address_value));
+    } else {
+        return true;
+    }
+    return address_value == ap_ip.ip.addr;
+}
+
 static esp_err_t save_post(httpd_req_t *request)
 {
     static char form[FORM_MAX]; /* the server runs one handler at a time */
@@ -379,7 +405,8 @@ static esp_err_t save_post(httpd_req_t *request)
         form_field(form, "update_key", submitted.update_key, sizeof(submitted.update_key)) &&
         form_update_key_normalize(submitted.update_key);
     bool sensors_ok = true;
-    for (int i = 0; i < PHONE_HA_SENSOR_COUNT; ++i) {
+    memset(submitted.ha_sensors, 0, sizeof(submitted.ha_sensors));
+    for (int i = 0; ha_sensor_fields && i < PHONE_HA_SENSOR_COUNT; ++i) {
         sensors_ok = form_field(form, PHONE_HA_SENSOR_KEYS[i], submitted.ha_sensors[i],
                                 sizeof(submitted.ha_sensors[i])) &&
                      form_entity_id_valid(submitted.ha_sensors[i]) && sensors_ok;
@@ -407,10 +434,13 @@ static esp_err_t save_post(httpd_req_t *request)
     begin_page(request);
     httpd_resp_sendstr_chunk(request, "<h1>Saved</h1><p>The board is joining <b>");
     send_escaped(request, submitted.ssid);
-    httpd_resp_sendstr_chunk(request, "</b> now. Your phone will leave ");
-    send_escaped(request, network_name);
-    httpd_resp_sendstr_chunk(request, " in a moment; that's expected.</p>"
-                                      "<p>You can close this page.</p></main></body></html>");
+    httpd_resp_sendstr_chunk(request, "</b> now.");
+    if (arrived_on_access_point(request)) {
+        httpd_resp_sendstr_chunk(request, " Your phone will leave ");
+        send_escaped(request, network_name);
+        httpd_resp_sendstr_chunk(request, " in a moment; that's expected.");
+    }
+    httpd_resp_sendstr_chunk(request, "</p><p>You can close this page.</p></main></body></html>");
     httpd_resp_sendstr_chunk(request, NULL);
     saved = true;
     ESP_LOGI(TAG, "A phone saved Wi-Fi network %s", submitted.ssid);
@@ -425,7 +455,9 @@ static esp_err_t save_post(httpd_req_t *request)
    page makes them open it as a sign-in page. */
 static esp_err_t redirect_to_page(httpd_req_t *request, httpd_err_code_t error)
 {
-    (void)error;
+    if (!arrived_on_access_point(request)) {
+        return httpd_resp_send_err(request, error, NULL);
+    }
     httpd_resp_set_status(request, "302 Found");
     httpd_resp_set_hdr(request, "Location", portal_url);
     /* iOS opens its sign-in sheet only for a redirect with a body. */
@@ -479,6 +511,7 @@ static void copy_config(const phone_setup_config_t *config)
     memset(saved_settings.update_key, 0, sizeof(saved_settings.update_key));
     token_saved = config->ha_token_saved;
     update_key_saved = config->update_key_saved;
+    ha_sensor_fields = config->ha_sensor_fields;
     save_settings = config->save;
     saved = false;
 }
@@ -502,24 +535,50 @@ static esp_err_t start_access_point(void)
     return result == ESP_OK ? esp_wifi_set_config(WIFI_IF_AP, &ap_config) : result;
 }
 
-static esp_err_t start_web_server(void)
+/* Adds the page to the server the app lent, else starts one on port 80. */
+static esp_err_t start_web_server(httpd_handle_t lent)
 {
-    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    /* With the DNS socket and the launcher's own downloads, within lwIP's
-       10 sockets. Phones open several connections, so reuse the oldest. */
-    config.max_open_sockets = 4;
-    config.lru_purge_enable = true;
-    config.stack_size = 6144;
-    esp_err_t result = httpd_start(&server, &config);
-    if (result != ESP_OK) {
-        server = NULL;
-        return result;
+    own_server = lent == NULL;
+    if (own_server) {
+        httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+        /* With the DNS socket and the launcher's own downloads, within lwIP's
+           10 sockets. Phones open several connections, so reuse the oldest. */
+        config.max_open_sockets = 4;
+        config.lru_purge_enable = true;
+        config.stack_size = 6144;
+        esp_err_t result = httpd_start(&server, &config);
+        if (result != ESP_OK) {
+            server = NULL;
+            return result;
+        }
+    } else {
+        server = lent;
     }
     const httpd_uri_t page = {.uri = "/", .method = HTTP_GET, .handler = page_get};
     const httpd_uri_t save = {.uri = "/save", .method = HTTP_POST, .handler = save_post};
-    httpd_register_uri_handler(server, &page);
-    httpd_register_uri_handler(server, &save);
-    return httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, redirect_to_page);
+    esp_err_t result = httpd_register_uri_handler(server, &page);
+    if (result == ESP_OK) {
+        result = httpd_register_uri_handler(server, &save);
+    }
+    if (result == ESP_OK) {
+        result = httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, redirect_to_page);
+    }
+    return result;
+}
+
+static void stop_web_server(void)
+{
+    if (server == NULL) {
+        return;
+    }
+    if (own_server) {
+        httpd_stop(server);
+    } else {
+        httpd_unregister_uri_handler(server, "/", HTTP_GET);
+        httpd_unregister_uri_handler(server, "/save", HTTP_POST);
+        httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, NULL);
+    }
+    server = NULL;
 }
 
 esp_err_t phone_setup_start(const phone_setup_config_t *config)
@@ -542,7 +601,7 @@ esp_err_t phone_setup_start(const phone_setup_config_t *config)
         }
     }
     if (result == ESP_OK) {
-        result = start_web_server();
+        result = start_web_server(config->server);
     }
     if (result != ESP_OK) {
         ESP_LOGE(TAG, "Phone setup could not start: %s", esp_err_to_name(result));
@@ -555,10 +614,7 @@ esp_err_t phone_setup_start(const phone_setup_config_t *config)
 
 void phone_setup_stop(void)
 {
-    if (server != NULL) {
-        httpd_stop(server);
-        server = NULL;
-    }
+    stop_web_server();
     dns_running = false;
     for (int i = 0; i < 20 && !dns_stopped; ++i) {
         vTaskDelay(pdMS_TO_TICKS(50));

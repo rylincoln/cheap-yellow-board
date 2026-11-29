@@ -26,6 +26,7 @@
 #include "form_check.h"
 #include "phone_setup.h"
 #include "qrcode.h"
+#include "release_notes.h"
 
 /* Each folder under apps/ is one application. GitHub Actions builds each
    and publishes it as IMAGE_ASSET_NAME on a release tagged with the folder
@@ -48,6 +49,8 @@
 #define WIFI_CONNECT_TIMEOUT_MS 10000
 #define GITHUB_JSON_LIMIT (64 * 1024)
 #define DOWNLOAD_CHUNK_SIZE 4096
+/* Read before the slot is touched: enough for the image header's chip. */
+#define IMAGE_HEAD_SIZE 256
 #define MAX_REDIRECTS 5
 
 #define SLOT_COUNT 2
@@ -1043,6 +1046,37 @@ static esp_err_t github_get(esp_http_client_handle_t client, http_buffer_t *buff
     return ESP_OK;
 }
 
+/* The raw content of the JSON string at value (escapes left in), or NULL
+   with length 0 for null or anything else. */
+static const char *json_string_span(const char *value, const char *limit, size_t *length)
+{
+    *length = 0;
+    if (value == NULL || value >= limit || *value != '"') {
+        return NULL;
+    }
+    const char *start = value + 1;
+    const char *at = start;
+    while (at < limit && *at != '"') {
+        at += (*at == '\\' && at + 1 < limit) ? 2 : 1;
+    }
+    *length = (size_t)(at - start);
+    return start;
+}
+
+/* True when the release whose tag_name value is at tag says, in its notes,
+   that it's for this board's chip. */
+static bool release_for_this_chip(const char *tag, const char *end)
+{
+    const char *release_end = json_value(tag, end, "tag_name");
+    if (release_end == NULL) {
+        release_end = end;
+    }
+    size_t length;
+    const char *notes = json_string_span(json_value(tag, release_end, "body"), release_end,
+                                         &length);
+    return release_notes_chip_ok(notes, length, CONFIG_IDF_TARGET);
+}
+
 static int image_name_order(const void *left, const void *right)
 {
     return strcmp(((const remote_image_t *)left)->name, ((const remote_image_t *)right)->name);
@@ -1080,6 +1114,10 @@ static net_state_t fetch_release_images(void)
             remote_image_t *image = &remote_images[remote_count];
             if (!json_copy_string(tag, tag_name, sizeof(tag_name)) ||
                 strcmp(tag_name, LAUNCHER_RELEASE_TAG) == 0) {
+                continue;
+            }
+            if (!release_for_this_chip(tag, end)) {
+                ESP_LOGI(TAG, "Release %s is for another chip", tag_name);
                 continue;
             }
             if (find_release_image(buffer.data, tag_name, image)) {
@@ -1186,7 +1224,28 @@ static int64_t http_open_following_redirects(esp_http_client_handle_t client)
     return -1;
 }
 
-static esp_err_t download_image(const remote_image_t *image, int slot_index)
+/* Reads up to size bytes, stopping early only at the end of the body. -1 on
+   a read error. */
+static int http_read_fully(esp_http_client_handle_t client, char *buffer, int size)
+{
+    int got = 0;
+    while (got < size) {
+        int bytes = esp_http_client_read(client, buffer + got, size - got);
+        if (bytes < 0) {
+            return -1;
+        }
+        if (bytes == 0) {
+            break;
+        }
+        got += bytes;
+    }
+    return got;
+}
+
+/* failure: set to words for the screen when the image is refused, else left
+   alone. */
+static esp_err_t download_image(const remote_image_t *image, int slot_index,
+                                const char **failure)
 {
     slot_t *slot = &slots[slot_index];
     char line[CYD_TEXT_COLUMNS + 1];
@@ -1232,6 +1291,19 @@ static esp_err_t download_image(const remote_image_t *image, int slot_index)
         result = ESP_ERR_NO_MEM;
         goto cleanup;
     }
+    /* An image for another chip leaves the slot as it was. */
+    int head = http_read_fully(client, chunk, IMAGE_HEAD_SIZE);
+    if (head < 0) {
+        result = ESP_FAIL;
+        goto cleanup;
+    }
+    if (!release_image_chip_ok((const uint8_t *)chunk, (size_t)head,
+                               CONFIG_IDF_FIRMWARE_CHIP_ID)) {
+        ESP_LOGE(TAG, "%s isn't an app image for this chip", image->name);
+        *failure = "wrong chip";
+        result = ESP_ERR_NOT_SUPPORTED;
+        goto cleanup;
+    }
 
     /* The slot's old contents are gone from here on. */
     slot->valid = false;
@@ -1243,6 +1315,11 @@ static esp_err_t download_image(const remote_image_t *image, int slot_index)
         goto cleanup;
     }
     ota_started = true;
+    result = esp_ota_write(ota, chunk, (size_t)head);
+    if (result != ESP_OK) {
+        goto cleanup;
+    }
+    received = (size_t)head;
 
     size_t next_progress = 0;
     while (true) {
@@ -1908,6 +1985,7 @@ static bool phone_setup_screen(const network_list_t *list)
         .saved = &saved,
         .ha_token_saved = saved.ha_token[0] != '\0',
         .update_key_saved = update_key_saved,
+        .ha_sensor_fields = true,
         .save = save_phone_settings,
     };
     esp_err_t result = phone_setup_start(&config);
@@ -2049,11 +2127,13 @@ static void activate_entry(int index)
     } else {
         const remote_image_t *image = &remote_images[entry.index];
         int slot = target_slot_for(image);
-        esp_err_t result = download_image(image, slot);
+        const char *failure = NULL;
+        esp_err_t result = download_image(image, slot, &failure);
         if (result == ESP_OK) {
             boot_slot(slot);
         } else {
-            show_message_and_wait("DOWNLOAD FAILED", image->name, esp_err_to_name(result));
+            show_message_and_wait("DOWNLOAD FAILED", image->name,
+                                  failure != NULL ? failure : esp_err_to_name(result));
         }
     }
     /* Still here: booting or downloading failed. The caller redraws the title. */

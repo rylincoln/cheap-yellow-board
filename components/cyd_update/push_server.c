@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "cyd_display.h"
+#include "cyd_update.h"
 #include "esp_http_server.h"
 #include "esp_image_format.h"
 #include "esp_log.h"
@@ -299,6 +300,9 @@ static bool receive_and_install(httpd_req_t *request, const push_t *push,
     if (strcmp(desc.project, push->project) != 0) {
         return fail(failure, HTTPD_400, NULL, "project differs from the image");
     }
+    if (desc.chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID) {
+        return fail(failure, HTTPD_400, NULL, "image is for another chip");
+    }
 
     /* Proven and plausible: from here on the push shows, and erases. */
     failure->screen_asked = true;
@@ -306,6 +310,9 @@ static bool receive_and_install(httpd_req_t *request, const push_t *push,
     esp_err_t result = install_begin(install, &desc, push->length, INSTALL_FROM_MAC);
     if (result == ESP_ERR_INVALID_SIZE) {
         return fail(failure, HTTPD_400, "too big", "too big for %s", install->partition->label);
+    }
+    if (result == ESP_ERR_NOT_FOUND && install_is_launcher(install)) {
+        return fail(failure, STATUS_CONFLICT, "no launcher here", "this board has no launcher");
     }
     if (result != ESP_OK) {
         return fail(failure, HTTPD_500, "flash error", "flash error %s", esp_err_to_name(result));
@@ -528,6 +535,11 @@ static esp_err_t start_mdns(void)
         ESP_LOGI(TAG, "Pushes go to http://%s.local/update", host);
     }
     return result;
+}
+
+httpd_handle_t cyd_update_http_server(void)
+{
+    return server;
 }
 
 esp_err_t push_server_start(void)
